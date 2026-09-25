@@ -11,3 +11,5 @@ __pycache__/
 pico-sdk/
 tools/*.exe
 tools/*.zip
+web/history.json
+web/history.tmp

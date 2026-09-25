@@ -10,11 +10,13 @@ import paho.mqtt.client as mqtt
 
 HERE = Path(__file__).resolve().parent
 CRED_FILE = HERE.parent / "broker" / "broker_credentials.env"
+STATE_FILE = HERE / "history.json"
 BROKER, BROKER_PORT, TOPIC = "localhost", 1883, "pico/sensor/#"
 HTTP_PORT = 8080
 PERIOD_S = 600
 HISTORY_MAX = 288
 MISURE_MAX = 100
+SAVE_S = 60
 
 history = deque(maxlen=HISTORY_MAX)
 misure = deque(maxlen=MISURE_MAX)
@@ -24,6 +26,7 @@ latest = {"temperature": None, "humidity": None, "ts": None}
 schedule = {"next": time.time() + PERIOD_S}
 lock = threading.Lock()
 mqtt_state = {"connected": False}
+state = {"dirty": False}
 
 
 def read_credentials():
@@ -58,6 +61,7 @@ def on_message(client, userdata, msg):
     with lock:
         latest.update(values)
         latest["ts"] = now
+        state["dirty"] = True
         if "temperature" in values:
             window["t"].append(values["temperature"])
         if "humidity" in values:
@@ -81,6 +85,37 @@ def aggregator():
             history.append({"temperature": avg(window["t"]), "humidity": avg(window["h"]),
                             "ts": time.time(), "samples": max(len(window["t"]), len(window["h"]))})
             window.update(t=[], h=[])
+            state["dirty"] = True
+
+
+def load_state():
+    try:
+        data = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    oldest = time.time() - HISTORY_MAX * PERIOD_S
+    history.extend(p for p in data.get("history", []) if p.get("ts", 0) >= oldest)
+    misure.extend(data.get("misure", []))
+    latest["ts"] = data.get("last_rx")
+    if misure:
+        latest.update(temperature=misure[-1]["temperature"], humidity=misure[-1]["humidity"])
+    print(f"Storico caricato: {len(history)} punti, {len(misure)} misure")
+
+
+def saver():
+    while True:
+        time.sleep(SAVE_S)
+        with lock:
+            if not state["dirty"]:
+                continue
+            body = json.dumps({"history": list(history), "misure": list(misure), "last_rx": latest["ts"]})
+            state["dirty"] = False
+        tmp = STATE_FILE.with_suffix(".tmp")
+        try:
+            tmp.write_text(body, encoding="utf-8")
+            tmp.replace(STATE_FILE)
+        except OSError:
+            state["dirty"] = True
 
 
 class DualStackServer(ThreadingHTTPServer):
@@ -121,6 +156,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    load_state()
     user, password = read_credentials()
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="web-dashboard")
     client.username_pw_set(user, password)
@@ -129,6 +165,7 @@ def main():
     client.connect_async(BROKER, BROKER_PORT, keepalive=60)
     client.loop_start()
     threading.Thread(target=aggregator, daemon=True).start()
+    threading.Thread(target=saver, daemon=True).start()
 
     server = DualStackServer(("::", HTTP_PORT), Handler)
     print(f"Dashboard su http://localhost:{HTTP_PORT}")

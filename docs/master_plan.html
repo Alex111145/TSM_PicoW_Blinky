@@ -478,7 +478,8 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
                                      browser (index.html + Chart.js), locally or through a public link</pre>
 <ul>
 <li>The Pico publishes every ≈10 s on <code>pico/sensor/temperature</code> and <code>pico/sensor/humidity</code>, payload JSON, e.g. <code>{"temperature": 24.8}</code>.</li>
-<li>The server keeps the <b>last 100 readings</b> (temperature + humidity pairs) and a <b>history of 10-minute averages for 48 hours</b> (288 points), in memory only (lost on restart).</li>
+<li>The server keeps the <b>last 100 readings</b> (temperature + humidity pairs) and a <b>history of 10-minute averages for 48 hours</b> (288 points), saved to <code>web/history.json</code> every 60 s and reloaded at start, so a restart of the server does not empty the chart.</li>
+<li><b>Pico off or unplugged:</b> the page stays online and the chart keeps showing the last readings; the <i>Pico</i> pill turns red with the time since the last reading.</li>
 </ul>
 
 <h3>Option A — just look at the data (everyone)</h3>
