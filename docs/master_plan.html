@@ -139,7 +139,7 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <li>Create/use the course GitLab project, invite teammates.</li>
 <li>Issue Board (Plan → Issue Boards), columns: To Do, In Progress, In Review, Done.</li>
 <li>One issue per ticket of Part 4, assigned, with label, weight and milestone.</li>
-<li>Labels: <code>embedded</code>, <code>web</code>, <code>test</code>, <code>ci-cd</code>, <code>design</code>, <code>chore</code>; priority as scoped labels <code>priority::high/medium/low</code>.</li>
+<li>Labels: <code>embedded</code>, <code>web</code>, <code>test</code>, <code>ci-cd</code>, <code>design</code>, <code>chore</code>; priority as scoped labels <code>priority::high/medium/low</code>, impact as <code>severity::high/medium/low</code>.</li>
 <li><b>Agile practices</b> (graded after the agile planning course): GitLab <b>milestones</b> = iterations with dates, issue <b>weight</b> = estimate, each issue with <b>acceptance criteria</b> and a shared <b>Definition of Done</b> (merged, CI green, reviewed, documented), board updated at every change, closed issues linked to the MR (<code>Closes #n</code>). Adjust after the course.</li>
 <li>First push: the code that already works (course firmware with fixes, broker config, minimal server) on branch <code>embedded-mvp</code>, so tickets 2–6b can be closed with a real MR.</li>
 </ol>
@@ -533,12 +533,25 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <table>
 <tr><th style="width:22%">Item</th><th>Content</th></tr>
 <tr><td>Project</td><td><code>tsm-picow-iot</code>, private, with README, merge method <b>merge commit</b> (no squash, Part 3), source branch deleted after merge. In the personal namespace or in a group (<code>--namespace</code>).</td></tr>
-<tr><td>Labels</td><td><code>embedded</code>, <code>web</code>, <code>test</code>, <code>ci-cd</code>, <code>design</code>, <code>chore</code>, <code>priority::high/medium/low</code>, <code>In Progress</code>, <code>In Review</code>, <code>blocked</code>.</td></tr>
+<tr><td>Labels</td><td><code>embedded</code>, <code>web</code>, <code>test</code>, <code>ci-cd</code>, <code>design</code>, <code>chore</code>, <code>priority::high/medium/low</code>, <code>severity::high/medium/low</code>, <code>In Progress</code>, <code>In Review</code>, <code>blocked</code>.</td></tr>
 <tr><td>Milestones</td><td><code>v0.1-mvp</code>, <code>v0.2-web</code>, <code>v1.0-submission</code>, with the goal of each.</td></tr>
 <tr><td>Board</td><td>columns <b>Open</b> (= To Do) → <b>In Progress</b> → <b>In Review</b> → <b>Closed</b> (= Done). The two middle columns are label lists: moving a card changes its label.</td></tr>
 <tr><td>Branches</td><td><code>embedded-mvp</code>, <code>web-mvp</code>, <code>docs-design</code>, <code>tests-cicd</code> from the default branch.</td></tr>
 <tr><td>Members</td><td>the users given with <code>--people</code>, role Maintainer.</td></tr>
-<tr><td>Tickets</td><td>all 23 tickets of Part 4 (T1 … T19): title, labels (area + priority + status), milestone, assignees, description with phase, branch, owner, <b>acceptance criteria</b> and the shared <b>Definition of Done</b> as checklists.</td></tr>
+<tr><td>Tickets</td><td>all 23 tickets of Part 4 (T1 … T19): title, labels (area + priority + severity + status), milestone, due date, assignees, description in the <b>issue format of homework 2</b> (see below) plus the shared <b>Definition of Done</b>. Existing tickets are updated to the current format; status labels changed on the board are kept.</td></tr>
+</table>
+
+<h3>Ticket format (same as homework 2)</h3>
+<table>
+<tr><th style="width:26%">Field</th><th>Content</th></tr>
+<tr><td>Release / build</td><td>firmware or file and branch, e.g. <code>TSM_PicoW_Sensor.uf2</code>, branch <code>embedded-mvp</code></td></tr>
+<tr><td>Environment / Operating System</td><td>board + FreeRTOS, Windows PC + broker, team laptops, GitLab CI</td></tr>
+<tr><td>Steps to reproduce / verify</td><td>numbered steps: how to verify a done ticket, what to do for an open one</td></tr>
+<tr><td>Expected behaviour</td><td>acceptance criteria as checkboxes (ticked when done)</td></tr>
+<tr><td>Observed behaviour</td><td>current state</td></tr>
+<tr><td>Analysis · Reproducibility · Summary</td><td>technical notes and dependencies, when it can be verified, one-line conclusion</td></tr>
+<tr><td>Labels</td><td><code>priority::</code> (urgency) and <code>severity::</code> (impact on the project if missing)</td></tr>
+<tr><td>Assignee</td><td>Person 1's tickets (2, 3, 4, 6, 6b, 6c, 7) assigned; the others take their own tickets on GitLab</td></tr>
 </table>
 
 <h3>Status of the tickets when created</h3>
@@ -556,7 +569,7 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <li>Ask the teammates for their GitLab usernames (they must have logged in on <code>gitlab.switch.ch</code> at least once).</li>
 <li>Test first, nothing is created:<br><code>python tools/gitlab_setup.py --people 1=user1,2=user2,3=user3,4=user4 --dry-run</code></li>
 <li>Real run: same command without <code>--dry-run</code>. The token is read from <code>GITLAB_TOKEN</code>, or from the Windows Credential Manager (saved once with <code>git credential approve</code>, host <code>gitlab.switch.ch</code>, user <code>oauth2</code>), or asked at the prompt (hidden). Never in a project file.</li>
-<li>Optional: <code>--namespace &lt;group-path&gt;</code> if the course gives a group; <code>--name</code> for another project name.</li>
+<li>Optional: <code>--namespace &lt;group-path&gt;</code> if the course gives a group; <code>--name</code> for another project name; <code>--me &lt;n&gt;</code> assigns the tickets of person <i>n</i> to the user running the script.</li>
 </ol>
 <div class="box warn">Needs Python 3 with <code>requests</code>. Issue <b>weights</b> are not set by the script (not available on every GitLab plan): add them by hand on the board during planning.</div>
 

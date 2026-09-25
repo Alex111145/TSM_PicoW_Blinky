@@ -15,9 +15,12 @@ LABELS = {
     "ci-cd": "#e9be74",
     "design": "#6699cc",
     "chore": "#737278",
-    "priority::high": "#dd2b0e",
-    "priority::medium": "#ed9121",
+    "priority::high": "#5843ad",
+    "priority::medium": "#6699cc",
     "priority::low": "#c1c1c1",
+    "severity::high": "#dd2b0e",
+    "severity::medium": "#ed9121",
+    "severity::low": "#e9be74",
     "In Progress": "#428bca",
     "In Review": "#8fbc8f",
     "blocked": "#5843ad",
@@ -93,6 +96,131 @@ TICKETS = [
     ("19", "Final demo checklist + return the kit by the exam date", "-", "-", "2", "chore", "low", "v1.0-submission", "todo",
      ["demo checklist tested once end-to-end", "kit returned"]),
 ]
+
+EMB = ("Raspberry Pi Pico W on the TSM board, SHT31 sensor on I2C (GP16/GP17), J-Link probe", "FreeRTOS")
+PC = ("Windows 11 laptop, Python 3, Mosquitto broker on the same LAN as the Pico", "Windows 11")
+DEV = ("Every team laptop: VS Code + Pico extension, CMake, Ninja, GNU Arm toolchain, pico-sdk, J-Link", "Windows 11 / macOS / Linux")
+CI = ("GitLab CI on gitlab.switch.ch, Docker image of the course (ARM toolchain + pico-sdk)", "Linux runner")
+DOCS = ("Course templates, draw.io / C4 notation, GitLab repository", "-")
+
+DETAILS = {
+    "1": dict(sev="high", build="TSM_PicoW_Sensor (course project), preset Release", env=DEV,
+              steps=["Install VS Code with the Raspberry Pi Pico extension.", "Install CMake, Ninja, GNU Arm toolchain and the J-Link software + USB drivers.",
+                     "Run `cmake --preset Release` and `cmake --build build/Release` in the course project.", "Open J-Link Commander with the board connected and run `connect`."],
+              observed="Toolchain installed and verified on Person 1's laptop (build OK, J-Link finds the RP2040). The other laptops still have to be set up.",
+              analysis="Every member needs the same toolchain versions, otherwise builds differ between laptops and the CI image. The versions used are listed in the README.",
+              repro="always, on every laptop", summary="Each member ticks the checklist once the build and the J-Link connection work on their own laptop."),
+    "2": dict(sev="high", build="TSM_PicoW_Sensor.uf2 / .elf, preset Release, branch `embedded-mvp`", env=EMB,
+              steps=["Build the course project with `cmake --preset Release`.", "Flash the .elf with J-Link (`loadfile`, `verify`).", "Open the USB-CDC shell and the RTT viewer."],
+              observed="Build without errors, J-Link reports *Verify successful*, logs visible on RTT and on the USB-CDC shell.",
+              analysis="Baseline for all the embedded work: every later change starts from a firmware that builds and runs on the board.",
+              repro="always", summary="Done. Base project runs on the board."),
+    "3": dict(sev="high", build="TSM_PicoW_Sensor.uf2, branch `embedded-mvp`", env=EMB,
+              steps=["Flash the firmware and open the USB-CDC shell.", "Scan the I2C bus and read the sensor from the shell.", "Compare the values with a room thermometer."],
+              observed="SHT31 found at I2C address 0x44, plausible values (about 25 °C and 44 %RH), CRC of every reading checked.",
+              analysis="The SHT3x returns raw 16-bit values plus a CRC-8 per word. Conversion: T = -45 + 175 * raw / 65535, RH = 100 * raw / 65535. Readings with a wrong CRC are discarded.",
+              repro="always", summary="Done. Sensor readings are reliable and validated by CRC."),
+    "4": dict(sev="high", build="TSM_PicoW_Sensor.uf2, branch `embedded-mvp`", env=EMB,
+              steps=["Set SSID and password from the USB-CDC shell (stored in `settings.ini` in the Pico's flash).", "Reboot the board.", "Switch the access point off and on again."],
+              observed="The Pico gets an IP address after reboot and reconnects by itself when the WiFi comes back.",
+              analysis="Credentials are never in the source code or in the repository: they live only in the flash of the board. The McuLib WiFi callback was never registered, fixed in T6c.",
+              repro="always", summary="Done. WiFi configured without secrets in the code, automatic reconnect."),
+    "5": dict(sev="high", build="`broker/mosquitto.conf`, password file generated locally (not committed)", env=PC,
+              steps=["Install Mosquitto and use `broker/mosquitto.conf`.", "Create the password file with `mosquitto_passwd`.", "Subscribe with `mosquitto_sub -t 'pico/sensor/#'` without and with user/password."],
+              observed="Anonymous clients are refused; with user/password the Pico readings arrive. Firewall rule limited to the local subnet.",
+              analysis="Credentials of the broker are kept in `broker/broker_credentials.env` (gitignored); only `broker_credentials.env.example` is in the repository.",
+              repro="always", summary="Done. Broker with authentication ready for the web backend and for Docker (T12)."),
+    "6": dict(sev="high", build="TSM_PicoW_Sensor.uf2, branch `embedded-mvp`", env=EMB,
+              steps=["Configure the broker host and user from the shell (stored in flash).", "Run `mosquitto_sub -t 'pico/sensor/#' -v` on the PC.", "Restart the broker while the Pico is running."],
+              observed="The Pico publishes `pico/sensor/temperature` and `pico/sensor/humidity` every ~10 s, payload JSON, e.g. `{\"temperature\": 24.8}`. It reconnects after a broker restart.",
+              analysis="Broker reached by host name, not by a fixed IP. McuLib did not reconnect after a refused or timed-out connection and cached the broker IP forever: both fixed in T6c.",
+              repro="always", summary="Done. End-to-end data link Pico -> MQTT broker."),
+    "6b": dict(sev="medium", build="`web/server.py` + `web/index.html`, branch `embedded-mvp`", env=PC,
+               steps=["Start the broker and run `python web/server.py`.", "Open `http://localhost:8080`.", "Call `GET /misure` and `GET /api/history`.", "Switch the Pico off and restart the server."],
+               observed="Page with Chart.js chart of temperature and humidity. `/misure` returns the last 100 readings, `/api/history` the 10-minute averages of the last 48 h. With the Pico off the page stays online and shows the last data; history is saved to `web/history.json` and reloaded at start.",
+               analysis="Minimal server so the team has real data from day one. It is the starting point for T8/T9 (Person 3). Optional public link through a Cloudflare tunnel (`tools/avvia_dashboard.ps1`).",
+               repro="always", summary="Done. Minimal backend and chart available to the whole team."),
+    "6c": dict(sev="high", build="TSM_PicoW_Sensor.uf2 with McuLib fixes, branch `embedded-mvp`", env=EMB,
+               steps=["Run the board for several hours publishing to the broker.", "Stop and restart the broker and the WiFi during the run.", "Block the firmware on purpose and check that the board reboots."],
+               observed="Before the fixes the board froze completely after some time and MQTT did not come back. After the fixes: no freeze in long runs, reconnection works, watchdog reboots the board.",
+               analysis="3 McuLib bugs fixed (WiFi callback never registered, MQTT not reconnecting after a refused/timed-out connection, broker IP cached forever) and one use-after-free. The full freeze was found with the debugger: FreeRTOS list code miscompiled at -O3, fixed with `configUSE_MINI_LIST_ITEM 0`. Hardware watchdog: reboot if the firmware hangs for 5 s or cannot publish for 180 s.",
+               repro="always before the fix (after some hours), never after", summary="Done. The data link does not stop anymore."),
+    "7": dict(sev="medium", build="`tools/gitlab_setup.py`, repository group-3", env=("GitLab (gitlab.switch.ch), Python 3 + requests", "-"),
+              steps=["Run `python tools/gitlab_setup.py --project <group path> --dry-run`, then without `--dry-run`.", "Check issues, labels, milestones, board and branches on GitLab.", "Push the existing code on `embedded-mvp`."],
+              observed="Project, labels, milestones with due dates, board lists, branches and all tickets created; code pushed on `embedded-mvp`. The script is idempotent (a second run changes nothing).",
+              analysis="Token read from the OS credential store or asked at runtime, never written in files. Remaining: MR `embedded-mvp` -> `main` and tag `v0.1-mvp`.",
+              repro="always", summary="Setup done; closes with the first MR and the tag."),
+    "8": dict(sev="high", build="`web/` backend, branch `web-mvp`", env=PC,
+              steps=["Decide: extend `web/server.py` or move to FastAPI.", "Read broker host and credentials from environment variables.", "Keep `GET /misure` with the same JSON format.", "Test with the real Pico data."],
+              observed="Not started. The minimal server of T6b works and can be used as reference.",
+              analysis="Keeping the JSON format of `/misure` means the frontend and the tests do not have to change. Environment variables are needed for Docker (T12).",
+              repro="to verify after implementation", summary="Backend ready for the frontend, the LLM endpoint and Docker."),
+    "9": dict(sev="medium", build="`web/index.html` (+ JS/CSS), branch `web-mvp`", env=PC,
+              steps=["Chart of temperature and humidity with Chart.js.", "Box for the recommendation next to the chart.", "Show the status of Pico and broker."],
+              observed="Not started. The minimal page of T6b already has chart and status and can be reused.",
+              analysis="Depends on T8 (endpoints) and T10 (recommendation text).",
+              repro="to verify after implementation", summary="Final user interface of the project."),
+    "10": dict(sev="medium", build="`web/` backend, branch `web-mvp`", env=PC,
+               steps=["Build a prompt from the last readings.", "Call the LLM API; key only in `.env` (listed in `.env.example` without value).", "Expose `GET /raccomandazione` and show the text on the page."],
+               observed="Not started.",
+               analysis="The API key must never be committed. Handle timeouts and errors of the LLM so the page still works without a recommendation.",
+               repro="to verify after implementation", summary="LLM recommendation next to the chart."),
+    "11": dict(sev="medium", build="`docs/` design v1, branch `docs-design`", env=DOCS,
+               steps=["Draw the block diagram: SHT3x - Pico W - WiFi - MQTT - web server - browser (+ LLM).", "Write 2-3 lines of responsibility per block.", "Bring it to the formative feedback session."],
+               observed="Not started.",
+               analysis="Base for the final design (T11b). Use the terminology of the Software Architecture course.",
+               repro="-", summary="Design v1 ready for the formative feedback."),
+    "11b": dict(sev="medium", build="`docs/` final design, branch `docs-design`", env=DOCS,
+                steps=["Apply the feedback of the formative session.", "C4 context + container diagram, deployment view, sequence diagram of one reading.", "Link the diagrams from the README."],
+                observed="Blocked: waits for the formative feedback (T11).",
+                analysis="Must match the real implementation (MQTT topics, endpoints, Docker services).",
+                repro="-", summary="Final design for the hand-in."),
+    "12": dict(sev="medium", build="`web/Dockerfile`, `docker-compose.yml`, branch `tests-cicd`", env=("Docker Desktop / Docker Engine", "any"),
+               steps=["Write the Dockerfile of the web app.", "docker-compose with services `web` and `mosquitto`.", "Mount the password file, do not copy it into the image.", "`docker compose up` and open the page."],
+               observed="Not started.",
+               analysis="Inside compose the web app reaches the broker as `mosquitto`; the Pico keeps using the host name of the PC. Configuration only through environment variables (T8).",
+               repro="to verify after implementation", summary="Whole backend starts with one command."),
+    "13": dict(sev="medium", build="`firmware/src/tests`, preset Test", env=DEV,
+               steps=["Write ~4 Unity tests: raw value -> °C/%RH conversion, CRC, MQTT payload formatting, settings read/write.", "`cmake --preset Test && cmake --build build/Test && ctest --test-dir build/Test`."],
+               observed="Not started. The course project already contains Unity/CTest and the Test preset.",
+               analysis="Pure functions (conversion, CRC, payload) are easy to test and cover the most important logic of the firmware.",
+               repro="to verify after implementation", summary="Embedded unit tests for the course requirement."),
+    "13b": dict(sev="medium", build="Test firmware, preset Test", env=EMB,
+                steps=["Run the same tests on the Pico W through J-Link from CTest.", "Read the Unity result reported by CTest."],
+                observed="Not started. Depends on T13.",
+                analysis="Covers the \"tests on hardware\" requirement; also used by the embedded pipeline (T16) with a self-hosted runner.",
+                repro="to verify after implementation", summary="Tests executed on the real board."),
+    "14": dict(sev="medium", build="`web/tests/`, branch `tests-cicd`", env=PC,
+               steps=["Set up pytest.", "Write ~4 tests of the types required by the course (e.g. endpoint, parsing, error case).", "Run them in the CI test stage."],
+               observed="Blocked: waits for the backend (T8) and the test types given in the course.",
+               analysis="Tests must not need the real Pico: use recorded MQTT messages or a test broker.",
+               repro="to verify after implementation", summary="Web tests running in CI."),
+    "15": dict(sev="high", build="`.gitlab-ci.yml` (web part)", env=CI,
+               steps=["Stages build, test, deploy.", "Jobs run only on changes in `web/**` (`rules: changes`).", "Green pipeline on a clean commit."],
+               observed="Not started.",
+               analysis="Uses the Docker image of T12 and the tests of T14.",
+               repro="to verify after implementation", summary="Automatic build/test/deploy of the web app."),
+    "16": dict(sev="high", build="`.gitlab-ci.yml` (embedded part), templates `.gitlab/.gitlab-ci*.yml` of the course", env=CI,
+               steps=["build: compile with preset Release in the course Docker image.", "deliver: .uf2/.elf as pipeline artifacts.", "test: run ctest.", "Jobs run only on changes in `firmware/**`."],
+               observed="Not started. The course templates are available.",
+               analysis="The test stage on the board needs a self-hosted runner on a laptop wired to the Pico + J-Link (T17).",
+               repro="to verify after implementation", summary="Automatic build and delivery of the firmware."),
+    "17": dict(sev="low", build="`.gitlab-ci.yml` embedded pipeline", env=CI,
+               steps=["Follow the Software Evolution labs.", "Register a self-hosted runner on a laptop with the board.", "Run the hardware tests from the pipeline."],
+               observed="Blocked: waits for the Software Evolution labs.",
+               analysis="Depends on T16 and T13b.",
+               repro="-", summary="Embedded pipeline aligned with the Software Evolution course."),
+    "18": dict(sev="medium", build="README of every folder + `.env.example`", env=("GitLab repository", "-"),
+               steps=["Describe build, flash, run and configuration for firmware, broker and web.", "List every variable in `.env.example` without values.", "A member who did not write the code follows the README from zero."],
+               observed="Partial: main README with structure, live data link and deadlines exists.",
+               analysis="No secret may appear in the README or in the examples.",
+               repro="-", summary="Anyone can build and run the project from the README."),
+    "19": dict(sev="low", build="Final release on `main`", env=("TSM board + laptop + broker + web app", "-"),
+               steps=["Write the demo checklist (power on, WiFi, broker, page, recommendation).", "Run it once end-to-end before the exam.", "Return the kit by the exam date."],
+               observed="Not started.",
+               analysis="The demo must also work if the internet link fails: plan a local fallback (localhost page).",
+               repro="-", summary="Demo tested and kit returned."),
+}
 
 
 class GitLab:
@@ -191,6 +319,9 @@ def ensure_labels(gl, pid):
         if name not in have:
             have[name] = gl.post(f"/projects/{pid}/labels", {"name": name, "color": color})
             print("label:", name)
+        elif have[name]["color"].lower() != color and have[name].get("is_project_label", True):
+            gl.put(f"/projects/{pid}/labels/{have[name]['id']}", {"color": color})
+            print("label color:", name)
     return have
 
 
@@ -255,15 +386,30 @@ def assignees_for(owner, ids):
 
 def description(t):
     num, title, phase, branch, owner, label, prio, ms, status, criteria = t
+    d = DETAILS[num]
     who = "everyone" if owner == "all" else " + ".join(f"Person {p}" for p in owner.split("+"))
-    lines = [f"**Phase:** {phase}  ", f"**Branch:** `{branch}`  ", f"**Owner:** {who}  ",
-             f"**Priority:** {prio}", "", "### Acceptance criteria"]
-    lines += [f"- [ ] {c}" for c in criteria]
-    lines += ["", "### Definition of Done",
+    box = "x" if status == "done" else " "
+    lines = [f"**Release / build:** {d['build']}", "", "**Environment:**", "", d["env"][0], "",
+             f"**Operating System:** {d['env'][1]}", "", "**Steps to reproduce / verify**", ""]
+    lines += [f"{i}. {step}" for i, step in enumerate(d["steps"], 1)]
+    lines += ["", "**Expected behaviour**", ""]
+    lines += [f"- [{box}] {c}" for c in criteria]
+    lines += ["", "**Observed behaviour**", "", d["observed"], "", "**Analysis**", "", d["analysis"], "",
+              f"**Reproducibility:** {d['repro']}.", "", "**Summary:**", "", d["summary"], "",
+              "**Definition of Done**", "",
               "- [ ] code on the milestone branch, MR reviewed by someone who did not commit on it",
-              "- [ ] pipeline green (once CI exists)", "- [ ] README / docs updated",
-              "", "Source: TSM_PicoW_Master_Plan.pdf, Part 4."]
+              "- [ ] pipeline green (once CI exists)", "- [ ] README / docs updated", "",
+              f"Phase {phase} · branch `{branch}` · owner {who} · priority {prio} · severity {d['sev']}"]
     return "\n".join(lines)
+
+
+def issue_labels(t, done_state):
+    num, title, phase, branch, owner, label, prio, ms, status, criteria = t
+    labels = [label, f"priority::{prio}", f"severity::{DETAILS[num]['sev']}"]
+    state = done_state if status == "done" else status
+    if state in ("In Progress", "In Review", "blocked"):
+        labels.append(state)
+    return labels
 
 
 def ensure_issues(gl, pid, milestones, ids, done_state):
@@ -273,14 +419,32 @@ def ensure_issues(gl, pid, milestones, ids, done_state):
         key = f"T{num}"
         if key in have:
             continue
-        labels = [label, f"priority::{prio}"]
-        state = done_state if status == "done" else status
-        if state in ("In Progress", "In Review", "blocked"):
-            labels.append(state)
-        data = {"title": f"{key} {title}", "description": description(t), "labels": ",".join(labels),
+        data = {"title": f"{key} {title}", "description": description(t), "labels": ",".join(issue_labels(t, done_state)),
                 "milestone_id": milestones[ms]["id"], "assignee_ids": assignees_for(owner, ids)}
         issue = gl.post(f"/projects/{pid}/issues", data)
         print(f"issue #{issue['iid']}: {key} {title}")
+
+
+def update_issues(gl, pid, ids, done_state):
+    have = {i["title"].split(" ", 1)[0]: i for i in gl.get_all(f"/projects/{pid}/issues", scope="all")} if pid else {}
+    for t in TICKETS:
+        i = have.get(f"T{t[0]}")
+        if not i:
+            continue
+        data = {}
+        if i["description"] != description(t):
+            data["description"] = description(t)
+        want = issue_labels(t, done_state)
+        keep = [l for l in i["labels"] if l in ("In Progress", "In Review", "blocked")]
+        labels = [l for l in want if l not in ("In Progress", "In Review", "blocked")] + keep
+        if sorted(labels) != sorted(i["labels"]):
+            data["labels"] = ",".join(labels)
+        assignees = assignees_for(t[4], ids)
+        if assignees and t[4] != "all" and not i["assignees"]:
+            data["assignee_ids"] = assignees
+        if data:
+            gl.put(f"/projects/{pid}/issues/{i['iid']}", data)
+            print(f"issue updated: T{t[0]}", sorted(k for k in data))
 
 
 def ensure_due_dates(gl, pid, milestones):
@@ -317,6 +481,7 @@ def main():
     ap.add_argument("--push", help="local repository to push on main before creating branches")
     ap.add_argument("--list", action="store_true", help="list your projects and exit")
     ap.add_argument("--people", help="1=user,2=user,3=user,4=user (GitLab usernames)")
+    ap.add_argument("--me", help="your person number (1-4): your tickets are assigned to you")
     ap.add_argument("--done-state", default="In Progress", choices=["In Progress", "In Review"])
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
@@ -335,6 +500,8 @@ def main():
 
     people = parse_people(args.people)
     ids = resolve_users(gl, people)
+    if args.me:
+        ids[args.me] = me["id"]
 
     p = ensure_project(gl, args, me)
     pid = p["id"]
@@ -348,6 +515,7 @@ def main():
     ensure_branches(gl, pid, p.get("default_branch") or "main")
     ensure_members(gl, pid, ids, me["id"])
     ensure_issues(gl, pid, milestones, ids, args.done_state)
+    update_issues(gl, pid, ids, args.done_state)
     ensure_due_dates(gl, pid, milestones)
     print("done:", p.get("web_url", ""))
 
