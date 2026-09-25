@@ -49,7 +49,7 @@ td { border-bottom: 1px solid #dde2ea; padding: 3px 5px; vertical-align: top; }
 <tr><td>5 MQTT broker</td><td><span class="b done">DONE</span></td><td>Mosquitto with user/password (anonymous refused), firewall limited to the local subnet. The Pico publishes <code>pico/sensor/temperature</code> and <code>pico/sensor/humidity</code> every ≈10 s; broker reached by host name.</td><td>Definitive broker in Docker (Phase 9).</td></tr>
 <tr><td>6 GitLab board</td><td><span class="b done">DONE</span></td><td>Course project group-3 on <code>gitlab.switch.ch</code>: repo structure on <code>main</code>, README with the live data link, labels, milestones, board, 4 branches, 23 tickets (created with <code>tools/gitlab_setup.py</code>).</td><td>Assignees and weights on the tickets. Code pushed on <code>embedded-mvp</code>; MR to <code>main</code> by 2 Oct.</td></tr>
 <tr><td>7 Web application</td><td><span class="b part">PARTIAL</span></td><td>Person 1's minimal server (ticket 6b): <code>GET /misure</code> (last 100 readings, JSON), <code>GET /api/history</code> (10-min averages, 48 h), minimal Chart.js page, public link through a Cloudflare tunnel.</td><td><code>GET /raccomandazione</code> + LLM, full frontend, choice FastAPI vs. keeping the current server (Person 3).</td></tr>
-<tr><td>8 Design specs</td><td><span class="b todo">TO DO</span></td><td>Only a text block diagram in the technical guide.</td><td>Design v1, formative feedback, final C4 version.</td></tr>
+<tr><td>8 Design specs</td><td><span class="b todo">TO DO</span></td><td>—</td><td>Design v1, formative feedback, final C4 version.</td></tr>
 <tr><td>9 Docker</td><td><span class="b todo">TO DO</span></td><td>—</td><td>Dockerfile, docker-compose (web + Mosquitto).</td></tr>
 <tr><td>10 Tests</td><td><span class="b todo">TO DO</span></td><td>Ready to start: the course project already contains Unity/CTest (<code>src/tests</code>, preset <code>Test</code>, tests run on the board through J-Link).</td><td>~4 embedded tests, ~4 web tests.</td></tr>
 <tr><td>11 CI/CD</td><td><span class="b todo">TO DO</span></td><td>Templates available: <code>.gitlab/.gitlab-ci*.yml</code> in the course project <code>TSM_PicoW_Blinky</code> (build/test/deploy with Docker).</td><td>Web pipeline (3 pts), embedded pipeline (3 pts).</td></tr>
@@ -70,7 +70,6 @@ td { border-bottom: 1px solid #dde2ea; padding: 3px 5px; vertical-align: top; }
 <h3>Done in addition to the first plan</h3>
 <ul>
 <li><b>Course firmware made reliable</b> (the MQTT link must never stop): 3 bugs fixed in McuLib (WiFi callback never registered, MQTT not reconnecting after a refused/timed-out connection, broker IP cached forever), one use-after-free, and the cause of a full freeze found with the debugger (FreeRTOS list code miscompiled at <code>-O3</code>, fixed with <code>configUSE_MINI_LIST_ITEM 0</code>). Hardware watchdog added: the Pico reboots by itself if it freezes (5 s) or cannot publish for 180 s. Tested.</li>
-<li><b>Technical guide</b> (Italian PDF): every step, every command, every changed line explained, with verification results. Personal data (host names, IPs, network names) removed so the code can be published.</li>
 </ul>
 
 <h2 class="pb">Part 1 — Step-by-step to-do</h2>
@@ -270,14 +269,14 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
     mosquitto.conf, firewall_hardening.ps1, mqtt_monitor.ps1
     broker_credentials.env.example    names only: MQTT_USER= / MQTT_PASS=
   tools/                     picow_shell.ps1, flash_course_release.ps1, wifi_scan/, avvia_dashboard.ps1
-  docs/                      guide, master plan, design v1 / C4 (Person 2)
+  docs/                      master plan, design v1 / C4 (Person 2)
   docker-compose.yml         web + Mosquitto (Person 4)
   .gitlab-ci.yml             jobs split with rules: changes: [firmware/**], [web/**]
   .env.example               LLM key, broker host (no values)
   .gitignore
   README.md</pre>
 
-<div class="box ok"><b>Status 2026-09-25:</b> skeleton of this layout created and <b>pushed on <code>main</code> of the course project group-3</b> (commit "Repository structure"): all folders with a README describing content and owner, root README, <code>.gitignore</code> (secrets, build, logs, binaries), <code>.env.example</code>, <code>broker/broker_credentials.env.example</code>. Second commit: README section <b>Live data</b> with the public dashboard link. Third commit on <code>main</code>: README section <b>Deadlines</b>.<br><b>Code pushed on <code>embedded-mvp</code></b> (commit "Add existing code"): course firmware with fixes → <code>firmware/</code>, own minimal firmware → <code>firmware-min/</code>, broker config → <code>broker/</code>, dashboard <code>server.py</code> + <code>index.html</code> → <code>web/</code>, scripts → <code>tools/</code>, guide + master plan → <code>docs/</code>. Excluded: all backup folders, build output, password/credential files, logs, executables, zips, pico-sdk. Checked before the push: no personal data (the only IPs are the course's examples). In the repo copy, <code>server.py</code> reads the credentials from <code>broker/</code> of the same repo and <code>avvia_dashboard.ps1</code> sits in <code>tools/</code>. Next: open the MR <code>embedded-mvp</code> → <code>main</code>.</div>
+<div class="box ok"><b>Status 2026-09-25:</b> skeleton of this layout created and <b>pushed on <code>main</code> of the course project group-3</b> (commit "Repository structure"): all folders with a README describing content and owner, root README, <code>.gitignore</code> (secrets, build, logs, binaries), <code>.env.example</code>, <code>broker/broker_credentials.env.example</code>. Second commit: README section <b>Live data</b> with the public dashboard link. Third commit on <code>main</code>: README section <b>Deadlines</b>.<br><b>Code pushed on <code>embedded-mvp</code></b> (commit "Add existing code"): course firmware with fixes → <code>firmware/</code>, own minimal firmware → <code>firmware-min/</code>, broker config → <code>broker/</code>, dashboard <code>server.py</code> + <code>index.html</code> → <code>web/</code>, scripts → <code>tools/</code>, master plan → <code>docs/</code>. Personal notes are never uploaded (removed again from <code>docs/</code> after the first push). Excluded: all backup folders, build output, password/credential files, logs, executables, zips, pico-sdk. Checked before the push: no personal data (the only IPs are the course's examples). In the repo copy, <code>server.py</code> reads the credentials from <code>broker/</code> of the same repo and <code>avvia_dashboard.ps1</code> sits in <code>tools/</code>. Next: open the MR <code>embedded-mvp</code> → <code>main</code>.</div>
 <h3>Who works where</h3>
 <table>
 <tr><th style="width:44%">Folder</th><th style="width:12%">Person</th><th>Branch</th></tr>
@@ -286,7 +285,7 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <tr><td><code>web/</code>, <code>broker/</code></td><td>3</td><td><code>web-mvp</code></td></tr>
 <tr><td><code>.gitlab-ci.yml</code>, <code>docker-compose.yml</code>, <code>web/Dockerfile</code>, <code>web/tests/</code></td><td>4</td><td><code>tests-cicd</code></td></tr>
 </table>
-<p><b>To decide:</b> <code>firmware-min/</code> does not run on the board; it only documents the work of Phases 3–5. It can be dropped for a cleaner repo (it stays described in the technical guide).</p>
+<p><b>To decide:</b> <code>firmware-min/</code> does not run on the board; it only documents the work of Phases 3–5. It can be dropped for a cleaner repo.</p>
 
 <h3>What stays out of the repo</h3>
 <table>
