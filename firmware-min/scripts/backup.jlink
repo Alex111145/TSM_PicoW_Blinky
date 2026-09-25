@@ -1,0 +1,8 @@
+si SWD
+speed 4000
+device RP2040_M0_0
+connect
+h
+savebin ..\backup\picow_flash_backup.bin 0x10000000 0x200000
+g
+exit

@@ -1,0 +1,10 @@
+si SWD
+speed 4000
+device RP2040_M0_0
+connect
+r
+h
+loadfile build\tsm_picow.elf
+r
+g
+exit

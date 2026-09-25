@@ -1,3 +1,29 @@
-# firmware
+# TSM_PicoW_Sensor
+Project using the PicoW board with VS Code, implementing a sensor application.
 
-Course project TSM_PicoW_Sensor (McuLib, FreeRTOS) with our fixes. Build: `cmake --preset Release` then `cmake --build build/Release`. Flash with J-Link. WiFi and MQTT settings are entered from the USB-CDC shell and stored in the Pico's flash.
+## Build
+Project has `Debug`, `Release` and `Test` targets, using CMake Presets. 
+
+Configure:
+```
+cmake --list-presets
+cmake --preset Debug
+cmake --preset Release
+cmake --preset Test
+```
+
+Build:
+```
+cmake --build --list-presets
+cmake --build --preset app-debug
+cmake --build --preset app-release
+cmake --build --preset app-test
+```
+
+Test:
+```
+cmake --preset Test
+cmake --build --preset app-test
+ctest --list-presets
+ctest --test-dir build/Test -R Led_1
+```

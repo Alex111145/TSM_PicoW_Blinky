@@ -1,0 +1,25 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Build",
+      "type": "shell",
+      "command": "powershell -ExecutionPolicy Bypass -File scripts/build.ps1",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": "$gcc"
+    },
+    {
+      "label": "Flash (J-Link)",
+      "type": "shell",
+      "command": "powershell -ExecutionPolicy Bypass -File scripts/flash.ps1",
+      "dependsOn": "Build",
+      "problemMatcher": []
+    },
+    {
+      "label": "RTT Viewer",
+      "type": "shell",
+      "command": "& 'C:/Program Files/SEGGER/JLink_V980/JLinkRTTViewer.exe' --device RP2040_M0_0 --connection usb --interface SWD --speed 4000 --autoconnect",
+      "problemMatcher": []
+    }
+  ]
+}

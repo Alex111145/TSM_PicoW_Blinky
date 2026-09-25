@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pico W Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --fg:#1d2330; --muted:#6b7280; --line:#e3e6eb; --ok:#15803d; --bad:#b91c1c; --warn:#b45309; --t:#dc2626; --h:#2563eb; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12151b; --card:#1b2029; --fg:#e7eaf0; --muted:#9aa3b2; --line:#2b3240; --t:#f87171; --h:#60a5fa; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width:1000px; margin:0 auto; padding:20px 16px 40px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .sub { color:var(--muted); font-size:13px; margin-bottom:16px; }
+  .pills { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
+  .pill { padding:3px 10px; border-radius:999px; font-size:13px; font-weight:600; border:1px solid currentColor; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin-bottom:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .k { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .v { font-size:30px; font-weight:650; font-variant-numeric:tabular-nums; }
+  .chart { height:320px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Pico W: temperature and humidity</h1>
+  <div class="sub">SHT3x sensor data published by the Pico W over MQTT (<code>pico/sensor/#</code>). The page refreshes every <b>10 minutes</b>: each point is the average of the readings from the previous 10 minutes.</div>
+  <div class="pills">
+    <span id="srv" class="pill" style="color:var(--warn)">server: connecting…</span>
+    <span id="next" class="pill" style="color:var(--muted)">next update: –</span>
+    <span id="mq" class="pill" style="color:var(--warn)">broker: ?</span>
+    <span id="dev" class="pill" style="color:var(--warn)">Pico: no data</span>
+  </div>
+  <div class="grid">
+    <div class="card"><div class="k">Temperature (10-min avg)</div><div class="v" id="t" style="color:var(--t)">–</div></div>
+    <div class="card"><div class="k">Humidity (10-min avg)</div><div class="v" id="h" style="color:var(--h)">–</div></div>
+    <div class="card"><div class="k">Last reading from Pico</div><div class="v" id="age" style="font-size:22px">–</div></div>
+    <div class="card"><div class="k">Points on chart</div><div class="v" id="n">0</div></div>
+  </div>
+  <div class="card"><div class="chart"><canvas id="c"></canvas></div></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const RETRY_MS = 30 * 1000;
+let nextAt = 0, timer = null;
+const chart = new Chart($('c'), {
+  type: 'line',
+  data: { labels: [], datasets: [
+    { label: 'Temperature °C', data: [], borderColor: css('--t'), yAxisID: 'yT', tension: .25, pointRadius: 3 },
+    { label: 'Humidity %RH', data: [], borderColor: css('--h'), yAxisID: 'yH', tension: .25, pointRadius: 3 } ] },
+  options: { animation: false, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+    scales: { yT: { position: 'left', title: { display: true, text: '°C' } },
+              yH: { position: 'right', title: { display: true, text: '%RH' }, grid: { drawOnChartArea: false } } } }
+});
+function pill(id, text, color) { $(id).textContent = text; $(id).style.color = `var(${color})`; }
+function fmtAge(s) { return s < 60 ? `${s} s ago` : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} h ago`; }
+
+async function refresh() {
+  clearTimeout(timer);
+  try {
+    const d = await (await fetch('/api/history', { cache: 'no-store' })).json();
+    nextAt = Date.now() + (d.next_update - d.now) * 1000;
+    timer = setTimeout(refresh, Math.max(0, nextAt - Date.now()) + 2000);
+    pill('srv', 'server: online', '--ok');
+    pill('mq', d.mqtt ? 'broker: connected' : 'broker: disconnected', d.mqtt ? '--ok' : '--bad');
+    const h = d.history;
+    chart.data.labels = h.map(p => new Date(p.ts * 1000).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' }));
+    chart.data.datasets[0].data = h.map(p => p.temperature);
+    chart.data.datasets[1].data = h.map(p => p.humidity);
+    chart.update();
+    $('n').textContent = h.length;
+    const last = h[h.length - 1];
+    if (last) {
+      if (last.temperature != null) $('t').textContent = last.temperature.toFixed(2) + ' °C';
+      if (last.humidity != null) $('h').textContent = last.humidity.toFixed(2) + ' %';
+    }
+    if (d.last_rx) {
+      const age = Math.round(d.now - d.last_rx);
+      $('age').textContent = fmtAge(age);
+      if (age <= 30) pill('dev', 'Pico: sending data', '--ok'); else pill('dev', 'Pico: no data for ' + fmtAge(age).replace(' ago', ''), '--bad');
+    } else pill('dev', 'Pico: no data', '--bad');
+  } catch (e) {
+    pill('srv', 'server: unreachable', '--bad');
+    nextAt = 0;
+    timer = setTimeout(refresh, RETRY_MS);
+  }
+}
+refresh();
+setInterval(() => {
+  const s = Math.max(0, Math.round((nextAt - Date.now()) / 1000));
+  $('next').textContent = `next update: ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}, 1000);
+</script>
+</body>
+</html>
