@@ -59,7 +59,7 @@ Goal: **whole project ready on 1 December 2026**. Dates are also set on the GitL
 | `web/tests/` | pytest | Person 4 |
 | `broker/` | Mosquitto configuration | Person 3 |
 | `tools/` | Pico shell, flash and GitLab setup scripts | Person 1 |
-| `docs/` | design, technical guide, master plan | Person 2 |
+| `docs/` | design, master plan | Person 2 |
 | `docker-compose.yml`, `.gitlab-ci.yml` | Docker and CI/CD | Person 4 |
 
 Branches: `embedded-mvp`, `web-mvp`, `docs-design`, `tests-cicd`, merged into `main` through merge requests (merge commit, no squash).
