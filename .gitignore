@@ -1,0 +1,13 @@
+build/
+.env
+broker/broker_credentials.env
+broker/passwd
+credentials.h
+*.log
+*.bin
+__pycache__/
+.pytest_cache/
+.vscode/*.local.json
+pico-sdk/
+tools/*.exe
+tools/*.zip
