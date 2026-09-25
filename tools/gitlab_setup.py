@@ -31,6 +31,17 @@ MILESTONES = {
     "v1.0-submission": "Hand-in: design, tests and CI/CD green on main (phases 8-12).",
 }
 
+MILESTONE_DUE = {"v0.1-mvp": "2026-10-02", "v0.2-web": "2026-11-06", "v1.0-submission": "2026-12-01"}
+
+DUE = {
+    "1": "2026-10-02", "2": "2026-10-02", "3": "2026-10-02", "4": "2026-10-02", "5": "2026-10-02",
+    "6": "2026-10-02", "6b": "2026-10-02", "6c": "2026-10-02", "7": "2026-09-25",
+    "8": "2026-10-16", "10": "2026-10-30", "9": "2026-11-06",
+    "11": "2026-10-16", "13": "2026-10-23", "13b": "2026-11-06", "11b": "2026-11-20", "19": "2026-11-27",
+    "16": "2026-10-16", "12": "2026-10-30", "15": "2026-11-13", "14": "2026-11-20", "17": "2026-11-27",
+    "18": "2026-11-27",
+}
+
 BRANCHES = ["embedded-mvp", "web-mvp", "docs-design", "tests-cicd"]
 
 TICKETS = [
@@ -112,6 +123,15 @@ class GitLab:
         r = self.s.post(self.api + path, json=data, timeout=30)
         if r.status_code >= 400:
             sys.exit(f"POST {path} -> {r.status_code}: {r.text}")
+        return r.json()
+
+    def put(self, path, data):
+        if self.dry:
+            print("  [dry-run] PUT", path, data)
+            return {}
+        r = self.s.put(self.api + path, json=data, timeout=30)
+        if r.status_code >= 400:
+            sys.exit(f"PUT {path} -> {r.status_code}: {r.text}")
         return r.json()
 
 
@@ -263,6 +283,21 @@ def ensure_issues(gl, pid, milestones, ids, done_state):
         print(f"issue #{issue['iid']}: {key} {title}")
 
 
+def ensure_due_dates(gl, pid, milestones):
+    for title, due in MILESTONE_DUE.items():
+        m = milestones[title]
+        if m.get("due_date") != due:
+            gl.put(f"/projects/{pid}/milestones/{m['id']}", {"due_date": due})
+            print("milestone due:", title, due)
+    issues = gl.get_all(f"/projects/{pid}/issues", scope="all") if pid else []
+    for i in issues:
+        num = i["title"].split(" ", 1)[0][1:]
+        due = DUE.get(num)
+        if due and i.get("due_date") != due:
+            gl.put(f"/projects/{pid}/issues/{i['iid']}", {"due_date": due})
+            print(f"issue due: T{num} {due}")
+
+
 def stored_token(url):
     host = url.split("://", 1)[-1].strip("/")
     r = subprocess.run(["git", "credential", "fill"], input=f"protocol=https\nhost={host}\nusername=oauth2\n\n",
@@ -313,6 +348,7 @@ def main():
     ensure_branches(gl, pid, p.get("default_branch") or "main")
     ensure_members(gl, pid, ids, me["id"])
     ensure_issues(gl, pid, milestones, ids, args.done_state)
+    ensure_due_dates(gl, pid, milestones)
     print("done:", p.get("web_url", ""))
 
 
