@@ -35,7 +35,7 @@ td { border-bottom: 1px solid #dde2ea; padding: 3px 5px; vertical-align: top; }
 <body>
 
 <h1>TSM — Pico W IoT Project: Master Plan</h1>
-<div class="sub">Step-by-step to-do + team roles + repo/branch structure + issue tickets · requirements from Prof. Styger · first version 2026-09-24 · <b>status update 2026-09-28</b></div>
+<div class="sub">Step-by-step to-do + team roles + repo/branch structure + issue tickets · requirements from Prof. Styger · first version 2026-09-24 · <b>status update 2026-09-25</b></div>
 
 <div class="box"><b>What changed in this version.</b> Every phase and ticket now has a status (<span class="b done">DONE</span> <span class="b part">PARTIAL</span> <span class="b todo">TO DO</span> <span class="b wait">WAITING FOR COURSE</span>). Part 0 shows the whole project at a glance, Part 4 lists the tickets sorted by status and priority, Part 5 checks every requirement of the course text against the plan, Part 6 lists the corrections made to the first version, <b>Part 7 is the to-do list of each person</b>, <b>Part 8 explains how to use the mini frontend</b> already running, <b>Part 9 describes the GitLab setup script</b>, <b>Part 10 lists the deadlines</b>. Steps that did not match the real course firmware (e.g. <code>config.h</code>, topic names, build commands) have been fixed.</div>
 
@@ -51,7 +51,7 @@ td { border-bottom: 1px solid #dde2ea; padding: 3px 5px; vertical-align: top; }
 <tr><td>7 Web application</td><td><span class="b part">PARTIAL</span></td><td>Person 1's minimal server (ticket 6b): <code>GET /misure</code> (last 100 readings, JSON), <code>GET /api/history</code> (10-min averages, 48 h), minimal Chart.js page, public link through a Cloudflare tunnel.</td><td><code>GET /raccomandazione</code> + LLM, full frontend, choice FastAPI vs. keeping the current server (Person 3).</td></tr>
 <tr><td>8 Design specs</td><td><span class="b todo">TO DO</span></td><td>—</td><td>Design v1, formative feedback, final C4 version.</td></tr>
 <tr><td>9 Docker</td><td><span class="b todo">TO DO</span></td><td>—</td><td>Dockerfile, docker-compose (web + Mosquitto).</td></tr>
-<tr><td>10 Tests</td><td><span class="b part">PARTIAL</span></td><td>On-target test chain working on the board (preset <code>Test</code>, CTest → JRun → J-Link → Unity over RTT). Sensor test module <code>firmware/src/tests/test_sensor.c</code> (range + stability, 3 Unity tests, pushed on <code>embedded-mvp</code>); CTest <code>Led</code>, <code>Sensor</code>, <code>DNS</code>: <b>3/3 passed</b> on 2026-09-28, also from the VS Code Testing view.</td><td>~1 more embedded test (SHT3x conversion/CRC or MQTT payload), ~4 web tests.</td></tr>
+<tr><td>10 Tests</td><td><span class="b todo">TO DO</span></td><td>Ready to start: the course project already contains Unity/CTest (<code>src/tests</code>, preset <code>Test</code>, tests run on the board through J-Link).</td><td>~4 embedded tests, ~4 web tests.</td></tr>
 <tr><td>11 CI/CD</td><td><span class="b todo">TO DO</span></td><td>Templates available: <code>.gitlab/.gitlab-ci*.yml</code> in the course project <code>TSM_PicoW_Blinky</code> (build/test/deploy with Docker).</td><td>Web pipeline (3 pts), embedded pipeline (3 pts).</td></tr>
 <tr><td>12 Software Evolution</td><td><span class="b wait">WAITING</span></td><td>—</td><td>Labs not released yet.</td></tr>
 </table>
@@ -70,7 +70,6 @@ td { border-bottom: 1px solid #dde2ea; padding: 3px 5px; vertical-align: top; }
 <h3>Done in addition to the first plan</h3>
 <ul>
 <li><b>Course firmware made reliable</b> (the MQTT link must never stop): 3 bugs fixed in McuLib (WiFi callback never registered, MQTT not reconnecting after a refused/timed-out connection, broker IP cached forever), one use-after-free, and the cause of a full freeze found with the debugger (FreeRTOS list code miscompiled at <code>-O3</code>, fixed with <code>configUSE_MINI_LIST_ITEM 0</code>). Hardware watchdog added: the Pico reboots by itself if it freezes (5 s) or cannot publish for 180 s. Tested.</li>
-<li><b>Lab 5.1 On-Target Testing (2026-09-28)</b>, course submission due 13 Oct: sensor tests written (<code>test_sensor.c/.h</code>, <code>tests.c</code> runs them for <code>--args "sensor"</code>), all 3 CTest tests pass on the Pico; tests pushed on <code>embedded-mvp</code>, Release re-flashed after the run, report PDF with answers and VS Code screenshots completed (in the "DA CONSEGNARE" folder of block 05, to upload on Moodle). Cause of the first CTest timeouts: the J-Link EDU "Terms of use" dialog blocking JRun until accepted.</li>
 </ul>
 
 <h2 class="pb">Part 1 — Step-by-step to-do</h2>
@@ -174,8 +173,7 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <li>Check the container reaches the broker: inside a container <code>localhost</code> is not the laptop; in compose use the service name (e.g. <code>mosquitto</code>).</li>
 </ol>
 
-<h3>Phase 10 — Automated tests <span class="b part">PARTIAL</span></h3>
-<div class="box ok"><b>Done 2026-09-28 (lab 5.1):</b> on-target chain verified on the board; new <code>src/tests/test_sensor.c</code> with <code>TestSensor_Temperature</code> (0…50 °C), <code>TestSensor_Humidity</code> (0…100 %RH), <code>TestSensor_Stable</code> (two readings 2 s apart within 2 °C / 5 %RH); each waits up to 5 s for the first reading of the sensor task. <code>ctest --test-dir build/Test</code>: Led 2/2, Sensor 3/3, DNS 1/1 — <b>100% passed</b>. Pushed on <code>embedded-mvp</code> in <code>firmware/src/tests/</code> (first 3 of the ~4 embedded tests; ticket 11 of Person 2 builds on them). After every test run the Release firmware is re-flashed on the Pico (<code>tools/flash_course_release.ps1</code>).</div>
+<h3>Phase 10 — Automated tests <span class="b todo">TO DO</span></h3>
 <p><b>Embedded (~4 tests, CMake/CTest/Unity)</b> — the course project already has the framework:</p>
 <ol>
 <li>Preset <code>Test</code> sets <code>ENABLE_UNIT_TESTING</code>; tests live in <code>src/tests</code> (examples: <code>test_leds.c</code>, <code>test_dns_resolver.c</code>, fake functions with <code>fff.h</code>).</li>
@@ -607,6 +605,6 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 </table>
 <div class="box">27 Nov – 1 Dec: buffer for fixes, full demo run, tag <code>v1.0-submission</code>. If a course date moves (feedback session, Software Evolution labs), move only the tickets that depend on it.</div>
 
-<div class="foot">TSM — Pico W IoT Project · to-do + team roles + repo/branch structure + issue tickets · status update 2026-09-28</div>
+<div class="foot">TSM — Pico W IoT Project · to-do + team roles + repo/branch structure + issue tickets · status update 2026-09-25</div>
 </body>
 </html>

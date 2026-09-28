@@ -16,7 +16,9 @@
 #include "McuRTT.h"
 #include "McuUtility.h"
 #include "McuLog.h"
-#include "test_sensor.h"
+#if 0 /* TODO add tests for sensor */
+  #include "test_sensor.h"
+#endif
 #include "test_leds.h"
 #include "test_dns_resolver.h"
 
@@ -37,9 +39,10 @@ void Tests_Run(void) {
       RUN_TEST(TestLeds_OnOff); 
       RUN_TEST(TestLeds_Toggle);
     } else if (McuUtility_strcmp(buf, "sensor")==0) {
-      RUN_TEST(TestSensor_Temperature);
-      RUN_TEST(TestSensor_Humidity);
-      RUN_TEST(TestSensor_Stable);
+      #if 0 /* TODO add tests for sensor */
+      #else
+      RUN_TEST(TestArgFailed);
+      #endif
     } else if (McuUtility_strcmp(buf, "dns")==0) {
       RUN_TEST(TestDnsResolver_Test);
     } else {
