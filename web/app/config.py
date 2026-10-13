@@ -16,6 +16,10 @@ class Settings:
     mqtt_pass: str = ""
     mqtt_topic: str = "pico/sensor/#"
     state_file: Path = WEB_DIR / "history.json"
+    llm_base_url: str = "http://localhost:11434/v1"
+    llm_model: str = "llama3.2:3b"
+    llm_api_key: str = ""
+    llm_timeout: float = 60.0
 
 
 def read_env_file(path):
@@ -45,4 +49,8 @@ def load_settings(env=None, env_files=ENV_FILES):
         mqtt_pass=values.get("MQTT_PASS", d.mqtt_pass),
         mqtt_topic=values.get("MQTT_TOPIC", d.mqtt_topic),
         state_file=Path(values.get("STATE_FILE", d.state_file)),
+        llm_base_url=values.get("LLM_BASE_URL", d.llm_base_url),
+        llm_model=values.get("LLM_MODEL", d.llm_model),
+        llm_api_key=values.get("LLM_API_KEY", d.llm_api_key),
+        llm_timeout=float(values.get("LLM_TIMEOUT", d.llm_timeout)),
     )

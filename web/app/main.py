@@ -5,14 +5,17 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 
 from .config import WEB_DIR, load_settings
+from .llm import Recommender
 from .mqtt_client import start_mqtt
 from .store import Store, run_aggregator, run_saver
 
 
-def create_app(store=None, settings=None, connect=True):
-    """connect=False: no MQTT, no background threads, no state file (used by tests)."""
+def create_app(store=None, settings=None, connect=True, recommender=None):
+    """connect=False: no MQTT, no background threads, no state file (used by tests).
+    recommender: e.g. Recommender(settings, ask=fake) to test without an LLM."""
     settings = settings or load_settings()
     store = store or Store(settings.state_file if connect else None)
+    recommender = recommender or Recommender(settings)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -53,6 +56,12 @@ def create_app(store=None, settings=None, connect=True):
     def api_history():
         """10-minute averages for 48 h, plus MQTT status and time of the next point (used by the page)."""
         return store.history_view()
+
+    @app.get("/raccomandazione")
+    def raccomandazione(refresh: bool = False):
+        """Recommendation for the last readings: {"text", "source": "llm"|"rules"|"none", "model",
+        "generated_at", "summary"}. Cached for 5 minutes, ?refresh=true asks again."""
+        return recommender.get(store.misure_list(), refresh=refresh)
 
     return app
 
