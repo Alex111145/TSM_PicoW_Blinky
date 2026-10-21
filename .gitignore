@@ -1,15 +1,46 @@
+# --- Build & Output ---
 build/
+*.bin
+*.log
+
+# --- Firmware & C/C++ (Pico Specific) ---
+*.uf2
+*.elf
+*.hex
+*.map
+*.o
+CMakeCache.txt
+CMakeFiles/
+
+# --- Python ---
+__pycache__/
+.pytest_cache/
+venv/
+.venv/
+*.pyc
+env/
+
+# --- Secrets & Credentials (NEVER COMMIT) ---
 .env
 broker/broker_credentials.env
 broker/passwd
 credentials.h
-*.log
-*.bin
-__pycache__/
-.pytest_cache/
-.vscode/*.local.json
+*.pem
+*.key
+
+# --- SDKs & Tools ---
 pico-sdk/
 tools/*.exe
 tools/*.zip
+
+# --- IDEs & Editors ---
+.vscode/*.local.json
+.idea/
+
+# --- OS System Files ---
+.DS_Store
+Thumbs.db
+
+# --- Web dashboard runtime data ---
 web/history.json
 web/history.tmp
