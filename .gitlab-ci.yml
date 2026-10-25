@@ -21,26 +21,24 @@ build:
     # - on manual start in gitlab
     # - when any tag is committed
     # - when a commit is pushed, but only if at least one file in /firmware changed
-    #   - or when the cicd pipeline itself got changed
     - if: '$CI_PIPELINE_SOURCE == "web"' #
     - if: '$CI_COMMIT_TAG'
     - if: '$CI_COMMIT_BRANCH'
       changes:
         - firmware/**/*
-        - cicd/Dockerfile
-        - .gitlab-ci.yml
   script:
     # Dockerfile lives in /cicd, but the build context is the repo root
     # the docker is build, a container created and the .uf2 (Release) and the doxygen html are copied.
     - docker build -f cicd/Dockerfile -t $IMAGE_NAME .
     - docker create --name $CONTAINER_NAME $IMAGE_NAME
     - docker cp $CONTAINER_NAME:/project/build/Release/${APP_NAME}.uf2 ./${APP_NAME}.uf2
-    - docker cp $CONTAINER_NAME:$DOXY_HTML_DIR ./docs
+    - mkdir -p doxygen-html
+    - docker cp $CONTAINER_NAME:$DOXY_HTML_DIR/. ./doxygen-html
   artifacts:
     # saving the copied .uf2 and the documentation as artifacts
     paths:
       - ${APP_NAME}.uf2
-      - docs/
+      - doxygen-html/
     expire_in: 1 week
 
 
@@ -83,7 +81,7 @@ pages:
   stage: deploy
   image: alpine:latest
   needs:
-    # needs the documentation (docs/) from the build job
+    # needs the documentation (doxygen-html/) from the build job
     - job: build
       artifacts: true
   rules:
@@ -91,7 +89,7 @@ pages:
     - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
   script:
     # GitLab Pages publishes whatever is in the "public" folder
-    - mv docs public
+    - mv doxygen-html public
   artifacts:
     paths:
       - public
