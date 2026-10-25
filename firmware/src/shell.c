@@ -34,7 +34,7 @@
   #include "pico/stdlib.h"
 #endif
 #if MCU_WIFI_CONFIG_ENABLED
-  #include "McuWifi.h"
+  #include "McuWiFi.h"
 #endif
 #if PL_CONFIG_USE_PICO_W
   #include "McuPicoWiFi.h"
