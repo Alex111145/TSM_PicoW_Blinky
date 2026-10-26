@@ -32,7 +32,8 @@
       "name": "Test",
       "displayName": "Test",
       "description": "Configuration with tests enabled",
-      "inherits": "default",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
       "cacheVariables":
       {
         "CMAKE_BUILD_TYPE": "Debug",

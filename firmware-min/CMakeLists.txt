@@ -27,6 +27,7 @@ add_executable(tsm_picow
   src/main.c
   src/sht3x.c
   src/sht3x_conv.c
+  src/mqtt_payload.c
   src/wifi.c
   src/mqtt_app.c
 )
