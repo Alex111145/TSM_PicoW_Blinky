@@ -1,18 +1,21 @@
+import asyncio
 import json
-import threading
 import time
 import urllib.request
 
 CACHE_S = 300  # ask the LLM at most every 5 minutes, otherwise return the cached text
 TREND_MIN = 0.5  # °C or %RH change over the window that counts as rising/falling
+MAX_STEPS = 5  # LLM calls per recommendation; the tool loop stops here
 
 SYSTEM_PROMPT = (
-    "You are an indoor climate assistant. The readings come from a temperature and humidity "
-    "sensor in a room. Give 2 or 3 short, practical recommendations for comfort and health. "
-    "Refer to the actual numbers. The assessment and the advice given in the data are correct: "
-    "follow them and never contradict them (e.g. do not suggest reducing humidity when the air is dry). "
-    "Answer in English, plain text without bullet points or headings, at most 60 words."
+    "You are an indoor climate assistant for a room with a temperature and humidity sensor. "
+    "You do not know the readings: get them with the tools (assess_climate first, get_latest_readings "
+    "if you need single readings). Then give 2 or 3 short, practical recommendations for comfort, "
+    "health and what to wear. Refer to the actual numbers. The assessment and the advice returned by "
+    "the tools are correct: follow them and never contradict them (e.g. do not suggest reducing humidity "
+    "when the air is dry). Answer in English, plain text without bullet points or headings, at most 60 words."
 )
+USER_PROMPT = "Write the recommendation for the people in the room."
 
 
 def summarize(misure):
@@ -67,60 +70,74 @@ def rule_based(s):
             f"humidity {s['humidity']['now']:.0f} % ({hum}). " + advice(s))
 
 
-def build_prompt(s):
-    temp, hum = classify(s)
-    return (
-        f"Last {s['readings']} readings over {s['minutes']} minutes.\n"
-        f"Temperature: now {s['temperature']['now']:.1f} °C, average {s['temperature']['avg']} °C, "
-        f"min {s['temperature']['min']:.1f}, max {s['temperature']['max']:.1f}, {s['temperature']['trend']} "
-        f"(assessment: {temp}).\n"
-        f"Humidity: now {s['humidity']['now']:.0f} %, average {s['humidity']['avg']} %, "
-        f"min {s['humidity']['min']:.0f}, max {s['humidity']['max']:.0f}, {s['humidity']['trend']} "
-        f"(assessment: {hum}; ideal 40-60 %).\n"
-        f"Advice: {advice(s)}\n"
-        "Write the recommendation for the people in the room."
-    )
-
-
-def ask_llm(settings, prompt):
-    """OpenAI-compatible chat completion (Ollama, Groq, OpenRouter, ...). Raises on any error."""
-    body = {"model": settings.llm_model, "temperature": 0.3,
-            "messages": [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": prompt}]}
+def ask_llm(settings, messages, tools):
+    """One OpenAI-compatible chat completion with tools (Ollama, school LLM, ...).
+    Returns the assistant message: either "tool_calls" or the final "content". Raises on any error."""
+    body = {"model": settings.llm_model, "temperature": 0.3, "messages": messages, "tools": tools}
     headers = {"Content-Type": "application/json"}
     if settings.llm_api_key:
         headers["Authorization"] = f"Bearer {settings.llm_api_key}"
     req = urllib.request.Request(settings.llm_base_url.rstrip("/") + "/chat/completions",
                                  json.dumps(body).encode(), headers)
     with urllib.request.urlopen(req, timeout=settings.llm_timeout) as r:
-        text = json.load(r)["choices"][0]["message"]["content"].strip()
-    if not text:
-        raise ValueError("empty answer")
-    return text
+        return json.load(r)["choices"][0]["message"]
+
+
+async def run_tool_loop(settings, tools, ask=ask_llm):
+    """Orchestrator: sends the prompt + tool definitions (no readings), runs every tool call the LLM asks for
+    through the MCP client and sends the result back, until the LLM gives the final text or MAX_STEPS.
+    Returns (text, names of the tools used)."""
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": USER_PROMPT}]
+    used = []
+    for step in range(1, MAX_STEPS + 1):
+        msg = await asyncio.to_thread(ask, settings, messages, tools.definitions())
+        calls = msg.get("tool_calls") or []
+        if not calls:
+            text = (msg.get("content") or "").strip()
+            if not text:
+                raise ValueError("empty answer")
+            print(f"tool loop step {step}: final answer")
+            return text, used
+        messages.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": calls})
+        for call in calls:
+            name, args = call["function"]["name"], call["function"].get("arguments") or {}
+            if isinstance(args, str):  # OpenAI format: arguments as a JSON string
+                args = json.loads(args or "{}")
+            result = await tools.call(name, args)
+            print(f"tool loop step {step}: {name}({args}) -> {result[:80]}")
+            used.append(name)
+            messages.append({"role": "tool", "tool_call_id": call.get("id", name), "name": name, "content": result})
+    raise RuntimeError(f"no final answer after {MAX_STEPS} LLM calls")
 
 
 class Recommender:
-    """Recommendation for the latest readings: LLM if reachable, rules otherwise; cached for CACHE_S."""
+    """Recommendation for the latest readings: LLM tool loop over MCP if available, rules otherwise;
+    cached for CACHE_S."""
 
-    def __init__(self, settings, ask=ask_llm, clock=time.time):
+    def __init__(self, settings, tools=None, ask=ask_llm, clock=time.time):
         self.settings = settings
+        self.tools = tools  # McpTools (or a fake in tests); None = rules only
         self.ask = ask
         self.clock = clock
-        self.lock = threading.Lock()  # one LLM call at a time
+        self.lock = asyncio.Lock()  # one tool loop at a time
         self.cached = None
 
-    def get(self, misure, refresh=False):
-        with self.lock:
+    async def get(self, misure, refresh=False):
+        async with self.lock:
             if self.cached and not refresh and self.clock() - self.cached["generated_at"] < CACHE_S:
                 return self.cached
             s = summarize(misure)
             if s is None:
                 return {"text": "No readings yet: waiting for data from the Pico.", "source": "none",
-                        "model": None, "generated_at": self.clock(), "summary": None}
+                        "model": None, "tools_used": [], "generated_at": self.clock(), "summary": None}
             try:
-                text, source, model = self.ask(self.settings, build_prompt(s)), "llm", self.settings.llm_model
-            except Exception as e:  # LLM down, timeout, bad answer: the page still gets a recommendation
+                if not self.tools:
+                    raise RuntimeError("MCP server not connected")
+                text, used = await run_tool_loop(self.settings, self.tools, self.ask)
+                source, model = "llm", self.settings.llm_model
+            except Exception as e:  # LLM or MCP down, timeout, bad answer: the page still gets a recommendation
                 print("LLM not available, using rules:", e)
-                text, source, model = rule_based(s), "rules", None
-            self.cached = {"text": text, "source": source, "model": model,
+                text, used, source, model = rule_based(s), [], "rules", None
+            self.cached = {"text": text, "source": source, "model": model, "tools_used": used,
                            "generated_at": self.clock(), "summary": s}
             return self.cached

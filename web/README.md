@@ -1,12 +1,14 @@
 # web
 
-FastAPI server that subscribes to the Pico's MQTT topics, keeps the readings in memory and serves them over HTTP together with the dashboard page and an LLM recommendation. Tickets T8, T9, T10. Owner: Person 3.
+FastAPI server that subscribes to the Pico's MQTT topics, keeps the readings in memory and serves them over HTTP together with the dashboard page and an LLM recommendation. The LLM gets the readings only through an MCP server (tool loop). Tickets T8, T9, T10, T21, T22, T23. Owner: Person 3.
 
 ```
 Pico W --MQTT--> Mosquitto :1883 --MQTT--> web app :8080 --HTTP/JSON--> browser (index.html + Chart.js)
                  (broker/)                 (this folder)
-                                               |
-                                               +--HTTP--> Ollama :11434 (open-source LLM, llama3.2:3b)
+                                             |  |  writes history.json (last 100 readings)
+                                             |  +--MCP over stdio--> MCP server (mcp_server/, subprocess, no port)
+                                             |                         reads history.json, read-only
+                                             +--HTTP--> LLM (Ollama :11434 or the school LLM, OpenAI-compatible)
 ```
 
 ## Run
@@ -18,7 +20,7 @@ pip install -r web/requirements.txt
 python web/server.py            # or: cd web && uvicorn app.main:app --host 0.0.0.0 --port 8080
 ```
 
-Open http://localhost:8080 (API docs: http://localhost:8080/docs). A broker must be running (see `broker/README.md`); without it the server still starts, the broker pill stays red and it keeps retrying every 1–10 s.
+Open http://localhost:8080 (API docs: http://localhost:8080/docs). A broker must be running (see `broker/README.md`); without it the server still starts, the broker pill stays red and it keeps retrying every 1–10 s. The server starts the MCP server itself, nothing else to run.
 
 ## Configuration
 
@@ -30,18 +32,36 @@ Environment variables (see `.env.example`). Without them, the values are read fr
 | `MQTT_PORT` | `1883` | broker port |
 | `MQTT_USER`, `MQTT_PASS` | — | broker user (the broker refuses anonymous clients) |
 | `MQTT_TOPIC` | `pico/sensor/#` | topics of the firmware |
-| `STATE_FILE` | `web/history.json` | readings saved here every 60 s, reloaded at start (use a volume in Docker) |
+| `STATE_FILE` | `web/history.json` | readings saved here every 10 s, reloaded at start; the MCP server reads the readings from it (use a volume in Docker) |
 | `HTTP_HOST`, `HTTP_PORT` | `0.0.0.0`, `8080` | only for `python web/server.py` |
 | `LLM_BASE_URL` | `http://localhost:11434/v1` | OpenAI-compatible API: Ollama (`http://ollama:11434/v1` in docker-compose) or a cloud provider |
-| `LLM_MODEL` | `llama3.2:3b` | model name |
+| `LLM_MODEL` | `qwen3.5:9b` | model name; must support tool calling |
 | `LLM_API_KEY` | — | only for cloud providers; empty for Ollama |
 | `LLM_TIMEOUT` | `60` | seconds; the first call after starting Ollama loads the model (≈20 s) |
 
-## LLM recommendation
+## LLM recommendation (MCP tool loop)
 
-`GET /raccomandazione` summarizes the last readings (now, average, min, max, trend), classifies them (temperature cold … hot, humidity very dry … very humid; ideal 40–60 %) and asks the LLM to write 2–3 short tips that follow this assessment. If the LLM is not reachable or fails, the same assessment is turned into a rule-based text (`"source": "rules"`), so the page always shows a recommendation. The answer is cached for 5 minutes.
+`GET /raccomandazione` runs a tool loop in the backend (`app/llm.py`, `run_tool_loop`):
 
-Local setup: install [Ollama](https://ollama.com), then `ollama pull llama3.2:3b` (≈2 GB, needs ≈3 GB RAM, runs on CPU; a GPU makes it faster). Warm answers take ≈3 s.
+1. The backend sends the system prompt and the tool definitions (from `tools/list`) to the LLM. The prompt contains no readings.
+2. The LLM answers with a tool call (name + JSON arguments) or with the final text.
+3. The backend runs each tool call through the MCP client (`tools/call`) and sends the result back to the LLM as a `tool` message.
+4. Steps 2–3 repeat until the final text, at most 5 LLM calls. Every step is logged.
+
+The LLM never reaches the MCP server or the readings by itself: only the backend opens connections. If the LLM or the MCP server is not available, there is a timeout, or there is no final text after 5 calls, the backend writes a rule-based text from the same assessment (temperature cold … hot, humidity very dry … very humid; `"source": "rules"`), so the page always shows a recommendation. The answer is cached for 5 minutes; the page always asks with `?refresh=true` (button «Get recommendation»).
+
+### MCP server (`mcp_server/`)
+
+Python MCP SDK (`FastMCP`), JSON-RPC 2.0 over stdio. The backend starts it as a subprocess (`python -m mcp_server`, working directory `web/`) and connects at start-up; it has no port, so it cannot be reached from outside. It only reads the state file (`STATE_FILE`), never more than the last 100 readings.
+
+| Tool | Arguments | Result |
+|---|---|---|
+| `get_latest_readings` | `n`: integer 1–100, default 10 | `{"count", "readings": [{"temperature", "humidity", "minutes_ago"}, ...]}`, newest last |
+| `assess_climate` | — | `{"summary": {now, avg, min, max, trend for temperature and humidity}, "temperature_assessment", "humidity_assessment", "advice"}` (ideal 20–24 °C, 40–60 %RH) |
+
+Try it without the backend: `cd web && npx @modelcontextprotocol/inspector python -m mcp_server`.
+
+Local setup: install [Ollama](https://ollama.com), then pull a model with tool support, e.g. `ollama pull qwen3.5:9b`, and set `LLM_MODEL`. With the tool loop an answer takes 2 LLM calls (≈15 s warm on a laptop, more the first time while the model loads). For the school LLM set `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY` in `.env` (never in git).
 
 ## Interfaces
 
@@ -67,8 +87,8 @@ mosquitto_pub -h localhost -u USER -P PASS -t pico/sensor/humidity    -m '{"humi
 |---|---|
 | `GET /misure` | up to 100 readings, oldest first: `[{"temperature": 24.8, "humidity": 45.1, "ts": 1790000000.0}, ...]` (`ts` = Unix time in s). Empty list `[]` when nothing was received yet. |
 | `GET /api/history` | `{"mqtt": true, "period_s": 600, "now": ..., "next_update": ..., "last_rx": ..., "history": [{"temperature", "humidity", "ts", "samples"}, ...]}` — 10-min averages, max 288 points (48 h); `mqtt` = connected to the broker; `last_rx` is `null` before the first reading. |
-| `GET /raccomandazione` | `{"text": "...", "source": "llm", "model": "llama3.2:3b", "generated_at": ..., "summary": {"readings", "minutes", "temperature": {"now", "avg", "min", "max", "trend"}, "humidity": {...}}}` — `source` is `llm`, `rules` (LLM not available) or `none` (no readings yet, `summary` is `null`). Cached 5 min; `?refresh=true` asks again. |
-| `GET /` | dashboard page (HTML) |
+| `GET /raccomandazione` | `{"text": "...", "source": "llm", "model": "qwen3.5:9b", "tools_used": ["assess_climate"], "generated_at": ..., "summary": {"readings", "minutes", "temperature": {"now", "avg", "min", "max", "trend"}, "humidity": {...}}}` — `source` is `llm`, `rules` (LLM or MCP not available) or `none` (no readings yet, `summary` is `null`); `tools_used` = MCP tools the LLM called. Cached 5 min; `?refresh=true` asks again. |
+| `GET /` | dashboard page (HTML): chart, button «Get temperature» (`/misure`, no LLM), button «Get recommendation» (`/raccomandazione?refresh=true`); the LLM is called only on click |
 | `GET /docs` | OpenAPI documentation (generated by FastAPI) |
 | anything else | `404` |
 
@@ -79,9 +99,10 @@ All responses have `Cache-Control: no-store`. The paths and the JSON format must
 - **Install / build:** `pip install -r web/requirements.txt`. No compile step.
 - **Start command in a container:** `uvicorn app.main:app --host 0.0.0.0 --port 8080` with working directory `web/` (or `python web/server.py`). Listen on `0.0.0.0`, not `localhost`, so the port can be published.
 - **Broker in docker-compose:** `MQTT_HOST=mosquitto` (service name), credentials as environment variables, never copied into the image.
-- **LLM in docker-compose:** a service `ollama` (image `ollama/ollama`, port 11434, a volume for `/root/.ollama` so the model is downloaded only once) and `LLM_BASE_URL=http://ollama:11434/v1` in the web service. The model must be pulled once: `docker compose exec ollama ollama pull llama3.2:3b`.
-- **No LLM in CI:** tests pass a fake, e.g. `create_app(store=store, connect=False, recommender=Recommender(settings, ask=lambda s, p: "fake"))`. Without a fake, an unreachable LLM falls back to the rules.
-- **Tests without broker:** `create_app(connect=False)` from `app/main.py` gives an app without MQTT, background threads or state file. Fill it through a `Store`:
+- **MCP server in Docker:** nothing extra. It runs inside the web container as a subprocess of the backend (stdio, no port), so no service, no port mapping and no shared volume are needed.
+- **LLM in docker-compose:** either the school LLM (`LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` as environment variables) or a service `ollama` (image `ollama/ollama`, port 11434, a volume for `/root/.ollama` so the model is downloaded only once) with `LLM_BASE_URL=http://ollama:11434/v1` in the web service. The model must be pulled once: `docker compose exec ollama ollama pull qwen3.5:9b`.
+- **No LLM and no MCP in CI:** tests pass fakes, e.g. `Recommender(settings, tools=fake_tools, ask=fake_llm)`, where `fake_tools` has `definitions()` and `async call(name, args)`, and `fake_llm(settings, messages, tools)` returns an assistant message (`{"tool_calls": [...]}` or `{"content": "..."}`). Without fakes, an unreachable LLM or MCP server falls back to the rules.
+- **Tests without broker:** `create_app(connect=False)` from `app/main.py` gives an app without MQTT, MCP server, background threads or state file. Fill it through a `Store`:
 
   ```python
   from fastapi.testclient import TestClient   # needs: pip install httpx
@@ -104,7 +125,9 @@ All responses have `Cache-Control: no-store`. The paths and the JSON format must
 | `app/main.py` | FastAPI app and endpoints, `create_app()` |
 | `app/store.py` | readings in memory: pairing temperature/humidity, cap 100, 10-min averages, save/load |
 | `app/mqtt_client.py` | MQTT subscription, payload parsing |
-| `app/llm.py` | `/raccomandazione`: summary, assessment, prompt, LLM call, rule-based fallback, cache |
+| `app/llm.py` | `/raccomandazione`: tool loop (orchestrator), LLM call, summary, assessment, rule-based fallback, cache |
+| `app/mcp_client.py` | MCP client: starts the MCP server, `tools/list`, `tools/call` |
+| `mcp_server/` | MCP server with the tools `get_latest_readings` and `assess_climate` (reads the state file) |
 | `app/config.py` | settings from environment / env files |
 | `server.py` | starts uvicorn |
-| `index.html` | dashboard (Chart.js), polls `/api/history` |
+| `index.html` | dashboard (Chart.js), polls `/api/history`; buttons «Get temperature» and «Get recommendation» |
