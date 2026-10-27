@@ -7,7 +7,7 @@ from pathlib import Path
 PERIOD_S = 600
 HISTORY_MAX = 288
 MISURE_MAX = 100
-SAVE_S = 60
+SAVE_S = 10  # the MCP server reads the readings from the state file, so keep it fresh
 
 
 class Store:
