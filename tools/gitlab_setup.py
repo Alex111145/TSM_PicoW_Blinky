@@ -43,6 +43,8 @@ DUE = {
     "11": "2026-10-16", "13": "2026-10-23", "13b": "2026-11-06", "11b": "2026-11-20", "19": "2026-11-27",
     "16": "2026-10-16", "12": "2026-10-30", "15": "2026-11-13", "14": "2026-11-20", "17": "2026-11-27",
     "18": "2026-11-27",
+    "20": "2026-10-30", "21": "2026-11-06", "22": "2026-11-06", "23": "2026-11-06", "24": "2026-11-13",
+    "25": "2026-11-20", "26": "2026-11-20", "27": "2026-11-27", "28": "2026-11-20", "29": "2026-12-01",
 }
 
 BRANCHES = ["embedded-mvp", "web-mvp", "docs-design", "tests-cicd"]
@@ -95,6 +97,46 @@ TICKETS = [
      ["a new member can build, flash and run everything from the README", "no secret in the repo"]),
     ("19", "Final demo checklist + return the kit by the exam date", "-", "-", "2", "chore", "low", "v1.0-submission", "todo",
      ["demo checklist tested once end-to-end", "kit returned"]),
+    ("20", "MCP design: corrected diagram + roles (send to the prof)", "8", "docs-design", "1", "design", "high", "v1.0-submission", "In Progress",
+     ["`docs/mcp/Corrected_Diagram_MCP.pdf` and `docs/mcp/Roles_MCP.pdf` on `main`", "diagram sent to the prof for formative feedback",
+      "the LLM box shows the LLM we really use (school LLM or Ollama)", "feedback applied, then reused in the final design (T11b, T28)"]),
+    ("21", "MCP server: typed tools on the last 100 readings (not public)", "7", "web-mvp", "3", "web", "high", "v0.2-web", "todo",
+     ["tool `get_latest_readings(n)` (n at most 100) with typed arguments and a clear description",
+      "the store can only return the last 100 readings; the web app does not depend on how they are stored",
+      "answers `tools/list` and `tools/call` (JSON-RPC 2.0, stdio or HTTP); read-only, the LLM never writes SQL",
+      "not reachable from outside the docker-compose network"]),
+    ("22", "Backend: MCP client + orchestrator (tool loop) with the school LLM", "7", "web-mvp", "3", "web", "high", "v0.2-web", "todo",
+     ["school LLM (OpenAI-compatible endpoint, model `qwen3.8:27b`); key only in `.env` / environment, never in the frontend or in git",
+      "the prompt does not contain the readings: prompt + tool definitions from `tools/list`, no MCP URL sent (backend-managed MCP)",
+      "each `tool_calls` executed through the MCP client (`tools/call`), result sent back; loop until the final answer or the iteration limit",
+      "timeout and error handling (503, 32k context): rule-based fallback"]),
+    ("23", "Frontend: «Get temperature» baseline + second button «Get recommendation»", "7", "web-mvp", "3", "web", "medium", "v0.2-web", "todo",
+     ["baseline button «Get temperature»: pulls the last readings with `GET /misure`, no LLM",
+      "second button «Get recommendation»: one click = one backend request that starts the LLM call",
+      "no chat, no web push: the page pulls only when the user clicks",
+      "loading state while the tool loop runs; the browser never talks to the LLM or to the MCP server"]),
+    ("24", "Docker: MCP server service + school LLM config in docker-compose", "9", "tests-cicd", "4", "ci-cd", "medium", "v1.0-submission", "todo",
+     ["services web, mosquitto, mcp-server, each with its own Dockerfile", "mcp-server publishes no port; only web (and mosquitto for the Pico) do",
+      "LLM URL, model and key from `.env` (`env_file`); `.env.example` lists them without values", "`docker compose up`: both buttons work"]),
+    ("25", "Agent in CI: after each commit choose the tests to run", "11", "tests-cicd", "4", "ci-cd", "medium", "v1.0-submission", "todo",
+     ["trigger: every push (first job of the pipeline)", "goal + tools (MCP if possible): changed files, list of test suites, run one suite",
+      "runs only the frontend / backend / firmware suites it chose, evaluates the failures and writes a final report in the job log",
+      "guardrails: max turns, no tool that changes the code; on error or 503 all tests run"]),
+    ("26", "Tests for MCP and the tool loop (unit, integration, end-to-end)", "10", "tests-cicd", "4+3", "test", "medium", "v1.0-submission", "todo",
+     ["unit: orchestrator with a fake LLM (tool call, then final answer; iteration limit)",
+      "integration: MCP client against the real MCP server (`tools/list`, `tools/call`, 100-readings limit)",
+      "end-to-end: click on «Get recommendation» shows a text", "`web/tests/README.md` says which test is unit, integration and end-to-end; run in CI"]),
+    ("27", "Critical assessment: why MCP + agent are overkill here", "8", "docs-design", "2", "design", "low", "v1.0-submission", "todo",
+     ["2-3 lines: what MCP solves here, why the readings in the prompt or a plain `GET` would be enough, cost (tokens, latency, one more service)",
+      "2-3 lines: why an agent instead of an LLM call, fixed `rules: changes` or a cron job, and when it would be a good fit (trigger + memory)",
+      "short, no report: every member can defend it at the exam"]),
+    ("28", "Design spec: architecture styles + design pattern of MCP", "8", "docs-design", "2", "design", "medium", "v1.0-submission", "todo",
+     ["C4 diagrams show MCP server, MCP client, orchestrator, LLM and agent (who does what)",
+      "architecture styles named: client-server, publish-subscribe (MQTT) / observer, ...",
+      "answer to «What design pattern(s) does MCP implement?» after the Software Architecture lesson", "sent early to the prof for formative feedback"]),
+    ("29", "Process: conventional commits + user stories on the board (from 27 Oct)", "-", "each branch", "all", "chore", "high", "v1.0-submission", "In Progress",
+     ["every commit from 27 Oct follows Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `ci:`, `chore:`) and names the ticket",
+      "each feature ticket has a user story («As a ... I want ... so that ...»)", "tickets moved on the board: Open -> In Progress -> In Review -> Closed"]),
 ]
 
 EMB = ("Raspberry Pi Pico W on the TSM board, SHT31 sensor on I2C (GP16/GP17), J-Link probe", "FreeRTOS")
@@ -220,6 +262,77 @@ DETAILS = {
                observed="Not started.",
                analysis="The demo must also work if the internet link fails: plan a local fallback (localhost page).",
                repro="-", summary="Demo tested and kit returned."),
+    "20": dict(sev="medium", build="`docs/mcp/` on branch `docs-design`", env=DOCS,
+               steps=["Open `docs/mcp/Corrected_Diagram_MCP.pdf` and `docs/mcp/Roles_MCP.pdf`.", "Check the flow of «Get recommendation»: frontend -> backend -> LLM -> tool call -> MCP client -> MCP server -> store -> LLM -> backend -> frontend.",
+                      "Send the diagram to the prof and note her feedback here."],
+               observed="Diagram and roles table done after the lesson of 27 Oct (Protocols, MCP, Agentic AI): the backend runs the tool loop, the LLM only asks for tools, the MCP server is not public. The LLM box still says Ollama.",
+               analysis="The prof asked every group for one diagram of the lesson. It fixes the design for T21-T25: MCP client and orchestrator live in the backend (backend-managed MCP, needed because the school LLM only has basic tool calling), never in the frontend.",
+               repro="-", summary="MCP design agreed in the team and checked by the prof."),
+    "21": dict(sev="high", build="new `web/mcp_server/` (Python MCP SDK, `@mcp.tool()`), branch `web-mvp`", env=("Laptop or docker-compose: FastAPI backend, MCP server, Mosquitto; school LLM (OpenAI-compatible) or Ollama offline", "Windows 11 / macOS / Linux"),
+               story="As the backend, I want the readings exposed as MCP tools, so that the LLM asks for the temperature only when it needs it.",
+               steps=["Write an MCP server with the tool `get_latest_readings(n: int)` (n at most 100); signature = schema, docstring = description.",
+                      "The tool reads the store written by the MQTT client; the store never returns more than the last 100 readings.",
+                      "List the tools with an MCP client (`tools/list`) and call the tool (`tools/call`).", "Check that the port is not published outside docker-compose."],
+               observed="Not started. Today `/raccomandazione` reads the readings itself and puts them in the prompt.",
+               analysis="The MCP server decides which tools exist and executes them (it controls the access); it never talks to the LLM. Spec of the prof: the backend can ask only for the last 100 readings. `/api/history` (48 h of averages) goes beyond this: the team decides whether the chart keeps it.",
+               repro="to verify after implementation", summary="Readings available to the LLM only through an MCP tool."),
+    "22": dict(sev="high", build="`web/app/llm.py` + new MCP client module, branch `web-mvp`", env=("Laptop or docker-compose: FastAPI backend, MCP server, Mosquitto; school LLM (OpenAI-compatible) or Ollama offline", "Windows 11 / macOS / Linux"),
+               story="As a user, I want a recommendation based on the current temperature, so that I know what to wear without opening the window.",
+               steps=["Set `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY` for the school LLM in `.env`.", "At start, connect to the MCP server and read the tool list.",
+                      "On `GET /raccomandazione`: send the system prompt + tool definitions (`tools=[...]`), without readings and without MCP URL.",
+                      "When the answer contains `tool_calls`, execute each one through the MCP client and append the result as a `tool` message.",
+                      "Repeat until the LLM gives the final text or the iteration limit (e.g. 5) is reached; log every step."],
+               observed="Not started. `ask_llm` sends one prompt with the readings to Ollama and gets the text back (no tools).",
+               analysis="The LLM decides which tool to call, the orchestrator invokes it through the MCP client, the MCP server executes it: the LLM never reaches the MCP server or the store. The school LLM is shared, slow at peak hours and sometimes answers 503: timeout + rule fallback. Ollama can stay for offline development.",
+               repro="to verify after implementation", summary="Recommendation produced through the MCP tool loop in the backend."),
+    "23": dict(sev="medium", build="`web/index.html`, branch `web-mvp`", env=PC,
+               story="As a user, I want one button for the temperature and one for a recommendation, so that the LLM is called only when I ask.",
+               steps=["Button «Get temperature»: `GET /misure`, show the last reading (baseline web app, no LLM).",
+                      "Second button «Get recommendation» above the recommendation box: `GET /raccomandazione?refresh=true`, show the text.",
+                      "Disable the button and show a loading text while waiting; remove the automatic refresh of the recommendation."],
+               observed="Not started. The page shows the chart, a «New recommendation» button and refreshes the recommendation by itself every 5 min.",
+               analysis="Requirement of the prof: the baseline web app (button -> temperature) stays; on top a user button that starts the LLM call in the backend is enough. No chat and no web push (pull only). The MCP client stays in the backend: in the browser it would expose the key and the servers.",
+               repro="to verify after implementation", summary="Baseline button + «Get recommendation» button, LLM called only on click."),
+    "24": dict(sev="medium", build="`docker-compose.yml` + Dockerfiles, branch `tests-cicd`", env=PC,
+               steps=["Add the service `mcp-server` (own Dockerfile) on the same network as `web`.", "Publish no port for `mcp-server`.",
+                      "Pass `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` with `env_file: .env`; add them to `.env.example` without values.",
+                      "Run `docker compose up` and click both buttons."],
+               observed="Not started. Depends on T12, T21, T22.",
+               analysis="«Nothing outside the private network can reach the MCP server» (corrected diagram). The prof grades Dockerfiles and compose as seen in class (no Kubernetes).",
+               repro="to verify after implementation", summary="Whole web part with MCP starts with one command."),
+    "25": dict(sev="medium", build="`.gitlab-ci.yml` + `tools/test_agent.py`, branch `tests-cicd`", env=CI,
+               story="As a developer, I want the pipeline to run only the tests related to my change, so that I get feedback faster.",
+               steps=["Add a first pipeline job that starts the agent on every push (trigger).", "Give it the goal (instructions) and tools: changed files (`git diff --name-only`), list of test suites, run one suite.",
+                      "The agent chooses and runs frontend / backend / firmware suites, reads the results and writes a final report with its reasons.",
+                      "Guardrails: max turns, only these tools; on error, timeout or 503 run all tests."],
+               observed="Not started. Use case proposed by the prof in the lesson of 27 Oct.",
+               analysis="This is the agent of the project: trigger + goal + loop with tools + guardrails, unlike the fixed `rules: changes` of T15/T16. It does not write tests, it only chooses among the existing ones. Memory is optional (the prof's example agent had none).",
+               repro="to verify after implementation", summary="CI runs only the tests that the agent considers relevant."),
+    "26": dict(sev="medium", build="`web/tests/`, branch `tests-cicd`", env=PC,
+               story="As a team, we want one unit, one integration and one end-to-end test on the MCP part, so that we cover the test types of the course.",
+               steps=["Unit test: orchestrator with a fake LLM that first returns a tool call, then the final text; plus a test of the iteration limit.",
+                      "Integration test: start the MCP server, call `tools/list` and `tools/call`, check the 100-readings limit.", "End-to-end test: open the page, click «Get recommendation», a text appears."],
+               observed="Not started. Depends on T21-T23.",
+               analysis="The prof wants 2-3 tests, at least one unit, one integration and one end-to-end, and that we can say which is which. No real LLM in unit tests.",
+               repro="to verify after implementation", summary="The MCP part is covered by the three test types."),
+    "27": dict(sev="low", build="README / `docs/`", env=DOCS,
+               steps=["What problem does MCP solve here? Would the readings in the prompt or a plain `GET /api/...` be enough? Do the benefits beat tokens, latency and one more service?",
+                      "Why an agent instead of an LLM call, fixed pipeline rules or a cron job? When would it be a good fit (trigger + memory)?", "Write 2-3 lines for each answer."],
+               observed="Not started.",
+               analysis="The prof does not want a report: a short, clear assessment that we can defend at the exam. Success = correct design and implementation with MCP + agent, and knowing why it is overkill.",
+               repro="-", summary="Short critical assessment of the deliberate over-engineering."),
+    "28": dict(sev="medium", build="`docs/` (C4, deployment, sequence)", env=DOCS,
+               steps=["Add MCP server, MCP client, orchestrator, LLM and CI agent to the C4 diagrams.", "Name the architecture styles used (client-server, publish-subscribe / observer for MQTT, ...).",
+                      "Answer «What design pattern(s) does MCP implement?» after the Software Architecture lesson.", "Send the diagrams to the prof early (formative feedback)."],
+               observed="Not started. Design v1 (T11) has no MCP part yet.",
+               analysis="Naming the architecture styles gives extra points. Design specs are graded only at the end of the semester, but feedback before helps.",
+               repro="-", summary="Design spec with MCP, agent, styles and patterns."),
+    "29": dict(sev="medium", build="all branches, GitLab board", env=("GitLab (gitlab.switch.ch)", "-"),
+               steps=["Write every commit as `type(scope): text` (Conventional Commits) and name the ticket (e.g. `feat(web): MCP tool loop (T22)`).",
+                      "Add a user story to every feature ticket.", "Move the tickets on the board while working."],
+               observed="Commits before 27 Oct do not always follow the rules; the prof counts only from the lesson of 27 Oct.",
+               analysis="GitLab board, conventional commits and user stories are a non-negligible part of the grade: «easy to lose and easy to get».",
+               repro="-", summary="Process rules applied by the whole team until the hand-in."),
 }
 
 
@@ -389,7 +502,8 @@ def description(t):
     d = DETAILS[num]
     who = "everyone" if owner == "all" else " + ".join(f"Person {p}" for p in owner.split("+"))
     box = "x" if status == "done" else " "
-    lines = [f"**Release / build:** {d['build']}", "", "**Environment:**", "", d["env"][0], "",
+    lines = [f"**User story:** {d['story']}", ""] if d.get("story") else []
+    lines += [f"**Release / build:** {d['build']}", "", "**Environment:**", "", d["env"][0], "",
              f"**Operating System:** {d['env'][1]}", "", "**Steps to reproduce / verify**", ""]
     lines += [f"{i}. {step}" for i, step in enumerate(d["steps"], 1)]
     lines += ["", "**Expected behaviour**", ""]
@@ -412,9 +526,9 @@ def issue_labels(t, done_state):
     return labels
 
 
-def ensure_issues(gl, pid, milestones, ids, done_state):
+def ensure_issues(gl, pid, milestones, ids, done_state, tickets):
     have = {i["title"].split(" ", 1)[0]: i for i in gl.get_all(f"/projects/{pid}/issues", scope="all")} if pid else {}
-    for t in TICKETS:
+    for t in tickets:
         num, title, phase, branch, owner, label, prio, ms, status, criteria = t
         key = f"T{num}"
         if key in have:
@@ -425,9 +539,9 @@ def ensure_issues(gl, pid, milestones, ids, done_state):
         print(f"issue #{issue['iid']}: {key} {title}")
 
 
-def update_issues(gl, pid, ids, done_state):
+def update_issues(gl, pid, ids, done_state, tickets):
     have = {i["title"].split(" ", 1)[0]: i for i in gl.get_all(f"/projects/{pid}/issues", scope="all")} if pid else {}
-    for t in TICKETS:
+    for t in tickets:
         i = have.get(f"T{t[0]}")
         if not i:
             continue
@@ -447,7 +561,7 @@ def update_issues(gl, pid, ids, done_state):
             print(f"issue updated: T{t[0]}", sorted(k for k in data))
 
 
-def ensure_due_dates(gl, pid, milestones):
+def ensure_due_dates(gl, pid, milestones, only):
     for title, due in MILESTONE_DUE.items():
         m = milestones[title]
         if m.get("due_date") != due:
@@ -456,7 +570,7 @@ def ensure_due_dates(gl, pid, milestones):
     issues = gl.get_all(f"/projects/{pid}/issues", scope="all") if pid else []
     for i in issues:
         num = i["title"].split(" ", 1)[0][1:]
-        due = DUE.get(num)
+        due = DUE.get(num) if not only or num in only else None
         if due and i.get("due_date") != due:
             gl.put(f"/projects/{pid}/issues/{i['iid']}", {"due_date": due})
             print(f"issue due: T{num} {due}")
@@ -483,6 +597,7 @@ def main():
     ap.add_argument("--people", help="1=user,2=user,3=user,4=user (GitLab usernames)")
     ap.add_argument("--me", help="your person number (1-4): your tickets are assigned to you")
     ap.add_argument("--done-state", default="In Progress", choices=["In Progress", "In Review"])
+    ap.add_argument("--only", help="ticket numbers to create/update, e.g. 20,21 (other issues are not touched)")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
@@ -514,9 +629,11 @@ def main():
     ensure_board(gl, pid, labels)
     ensure_branches(gl, pid, p.get("default_branch") or "main")
     ensure_members(gl, pid, ids, me["id"])
-    ensure_issues(gl, pid, milestones, ids, args.done_state)
-    update_issues(gl, pid, ids, args.done_state)
-    ensure_due_dates(gl, pid, milestones)
+    only = set(args.only.split(",")) if args.only else set()
+    tickets = [t for t in TICKETS if not only or t[0] in only]
+    ensure_issues(gl, pid, milestones, ids, args.done_state, tickets)
+    update_issues(gl, pid, ids, args.done_state, tickets)
+    ensure_due_dates(gl, pid, milestones, only)
     print("done:", p.get("web_url", ""))
 
 

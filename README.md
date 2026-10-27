@@ -45,6 +45,16 @@ Goal: **whole project ready on 1 December 2026**. Dates are also set on the GitL
 | 4 | T15 web pipeline (build/test/deploy) | 13 Nov |
 | 3 + 4 | T14 web tests (pytest) | 20 Nov |
 | 4 | T17 align embedded pipeline to Software Evolution | 27 Nov |
+| 1 | T20 MCP design: corrected diagram + roles, sent to the prof | 30 Oct |
+| 3 | T21 MCP server: typed tools on the last 100 readings (not public) | 6 Nov |
+| 3 | T22 MCP client + orchestrator (tool loop) with the school LLM | 6 Nov |
+| 3 | T23 «Get temperature» baseline + second button «Get recommendation» | 6 Nov |
+| 4 | T24 docker-compose: MCP server service + school LLM config | 13 Nov |
+| 4 | T25 CI agent: choose the tests to run after each commit | 20 Nov |
+| 3 + 4 | T26 tests for MCP and the tool loop (unit, integration, end-to-end) | 20 Nov |
+| 2 | T28 design spec: architecture styles + design pattern of MCP | 20 Nov |
+| 2 | T27 critical assessment: why MCP + agent are overkill here | 27 Nov |
+| Everyone | T29 conventional commits + user stories on the board (from 27 Oct) | 1 Dec |
 
 27 Nov – 1 Dec: buffer for fixes, final check of the demo, tag `v1.0-submission`.
 
