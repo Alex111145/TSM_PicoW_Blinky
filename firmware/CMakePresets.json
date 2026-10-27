@@ -32,12 +32,23 @@
       "name": "Test",
       "displayName": "Test",
       "description": "Configuration with tests enabled",
+      "inherits": "default",
+      "cacheVariables":
+      {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "ENABLE_UNIT_TESTING": "ON"
+      }
+    },
+    {
+      "name": "HostTest",
+      "displayName": "Host tests",
+      "description": "Native host configuration for firmware unit tests",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}",
       "cacheVariables":
       {
         "CMAKE_BUILD_TYPE": "Debug",
-        "ENABLE_UNIT_TESTING": "ON"
+        "HOST_UNIT_TESTING": "ON"
       }
     },
     {
@@ -77,6 +88,11 @@
       "displayName": "test build",
       "configurePreset": "Test",
       "configuration": "Test"
+    },
+    {
+      "name": "host-test",
+      "displayName": "host test build",
+      "configurePreset": "HostTest"
     }
   ],
   "testPresets":
@@ -86,6 +102,12 @@
       "description": "test preset",
       "displayName": "test preset",
       "configurePreset": "Test"
+    },
+    {
+      "name": "HostTest",
+      "description": "host unit test preset",
+      "displayName": "host unit tests",
+      "configurePreset": "HostTest"
     }
   ],
   "packagePresets":

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25...3.30)
 
-if (ENABLE_UNIT_TESTING)
+if (HOST_UNIT_TESTING)
   project(TSM_PicoW_UnitTests C)
   enable_testing()
   add_subdirectory(src/tests/host)

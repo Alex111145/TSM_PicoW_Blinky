@@ -10,6 +10,7 @@ set(THIS_LIBRARY_NAME srcTestsLib)
 file(GLOB FILES
   *.c
 )
+list(FILTER FILES EXCLUDE REGEX "/test_(sht3x|mqtt_payload)\\.c$")
 
 # add_library: With this declaration, you express the intent to build a library. 
 # The first argument is the name of the library, 

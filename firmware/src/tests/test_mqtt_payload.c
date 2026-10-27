@@ -12,4 +12,8 @@ void test_mqtt_payload(void) {
 
   TEST_ASSERT_EQUAL_INT((int)strlen(expected), len);
   TEST_ASSERT_EQUAL_STRING(expected, payload);
+  TEST_ASSERT_EQUAL_INT(-1, mqtt_payload_format_measurement(payload, 1, "picow-tsm",
+                                                            23.5f, 47.25f, 42));
+  TEST_ASSERT_EQUAL_INT(-1, mqtt_payload_format_measurement(NULL, sizeof(payload), "picow-tsm",
+                                                            23.5f, 47.25f, 42));
 }
