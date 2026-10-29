@@ -27,3 +27,10 @@ cmake --build --preset app-test
 ctest --list-presets
 ctest --test-dir build/Test -R Led_1
 ```
+
+`Test` is the on-target preset and requires a Pico W and J-Link for CTest. To run the host-side Unity tests without hardware, use:
+```
+cmake --preset HostTest
+cmake --build build/HostTest
+ctest --test-dir build/HostTest --output-on-failure
+```

@@ -1,5 +1,6 @@
 #include "mqtt_app.h"
 #include "app_config.h"
+#include "mqtt_payload.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -65,9 +66,8 @@ bool mqtt_app_is_connected(void) {
 
 bool mqtt_app_publish_measurement(const char *topic, float temperature, float humidity, uint32_t seq) {
   char payload[128];
-  int len = snprintf(payload, sizeof(payload),
-                     "{\"device\":\"%s\",\"seq\":%lu,\"temperature\":%.2f,\"humidity\":%.2f}",
-                     APP_MQTT_CLIENT_ID, (unsigned long)seq, (double)temperature, (double)humidity);
+  int len = mqtt_payload_format_measurement(payload, sizeof(payload), APP_MQTT_CLIENT_ID,
+                                            temperature, humidity, seq);
   if (len <= 0 || len >= (int)sizeof(payload) || !s_connected) {
     return false;
   }
