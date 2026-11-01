@@ -115,7 +115,7 @@ All responses have `Cache-Control: no-store`. The paths and the JSON format must
   assert client.get("/misure").json()[0]["temperature"] == 22.5
   ```
 
-  Run from `web/` (so that `app` can be imported). Test files go in `web/tests/` (ticket T14).
+  Test files are in `web/tests/` (ticket T26: unit, integration and end-to-end test for the MCP part, see `web/tests/README.md`). Run them with `python -m pytest web/tests` (test requirements: `web/requirements-test.txt`).
 - **Files never in the image or repo:** `.env`, `broker/broker_credentials.env`, `web/history.json`.
 
 ## Code
