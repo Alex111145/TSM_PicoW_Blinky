@@ -16,8 +16,8 @@ class Settings:
     mqtt_pass: str = ""
     mqtt_topic: str = "pico/sensor/#"
     state_file: Path = WEB_DIR / "history.json"
-    llm_base_url: str = "http://localhost:11434/v1"
-    llm_model: str = "qwen3.5:9b"
+    llm_base_url: str = "https://litellm.kube-ext.isc.heia-fr.ch/v1"
+    llm_model: str = "qwen3.8:27b"
     llm_api_key: str = ""
     llm_timeout: float = 60.0
 
