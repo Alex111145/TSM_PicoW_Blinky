@@ -16,11 +16,9 @@
 #include "McuRTT.h"
 #include "McuUtility.h"
 #include "McuLog.h"
-#if 0 /* TODO add tests for sensor */
-  #include "test_sensor.h"
-#endif
 #include "test_leds.h"
 #include "test_dns_resolver.h"
+#include "test_sensor.h"
 
 static void TestArgFailed(void) {
   TEST_ASSERT_MESSAGE(false, "wrong test_arg value");
@@ -28,7 +26,6 @@ static void TestArgFailed(void) {
 
 void Tests_Run(void) {
   int nofFailures;
-  uint32_t test_arg = -1;
   int nofBytes;
   unsigned char buf[32];
 
@@ -39,10 +36,7 @@ void Tests_Run(void) {
       RUN_TEST(TestLeds_OnOff); 
       RUN_TEST(TestLeds_Toggle);
     } else if (McuUtility_strcmp(buf, "sensor")==0) {
-      #if 0 /* TODO add tests for sensor */
-      #else
-      RUN_TEST(TestArgFailed);
-      #endif
+      RUN_TEST(TestSensor_ReadTempHum);
     } else if (McuUtility_strcmp(buf, "dns")==0) {
       RUN_TEST(TestDnsResolver_Test);
     } else {
