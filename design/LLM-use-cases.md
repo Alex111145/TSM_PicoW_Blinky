@@ -1,0 +1,81 @@
+# LLM use cases (Group 3)
+
+Two use cases, as required: one with simple MCP tool calling and one with an LLM agent. Both reuse the ideas proposed in the course and are adapted to our project (Pico W + SHT31 sensor, MQTT, web app).
+
+| | UC1: Get recommendation | UC2: CI agent chooses the tests |
+|---|---|---|
+| Type | simple MCP tool calling | LLM agent |
+| Actor | user of the dashboard | developer (push to GitLab) |
+| Trigger | click on «Get recommendation» | new pipeline after a push |
+| LLM | school LLM (LiteLLM, `qwen3.8:27b`) | school LLM (LiteLLM, `qwen3.8:27b`) |
+| Status | implemented (T21-T23, tests T26) | planned (#42) |
+
+## UC1: Get recommendation (simple MCP tool calling)
+
+**Goal.** The user wants a short advice on the room climate (e.g. "open the window", "the air is too dry"), based on the last readings of the sensor.
+
+**Baseline without LLM.** The button «Get temperature» shows the last reading (`GET /misure`). The LLM is called only when the user clicks «Get recommendation».
+
+**Precondition.** The Pico W publishes temperature and humidity about every 10 s; the backend has saved at least one reading to `history.json`. The file is saved every 10 s, so the MCP tools see readings that are up to 10 s old.
+
+**Main flow.**
+1. The user clicks «Get recommendation» in the browser.
+2. The browser calls `GET /raccomandazione?refresh=true` on the backend.
+3. The backend (orchestrator) sends the prompt and the list of MCP tools to the LLM. The prompt contains **no readings**.
+4. The LLM answers with a tool call, e.g. `assess_climate()` or `get_latest_readings(n=10)`.
+5. The backend runs the tool through its MCP client; the MCP server reads the last readings (max. 100) and returns the result.
+6. The backend sends the result back to the LLM. Steps 4-6 repeat until the LLM gives the final text (at most 5 LLM calls).
+7. The backend returns the text to the browser, which shows it next to the chart, together with the tools that were used.
+
+**Why it is "simple" tool calling.** The goal is fixed (one recommendation), the backend runs the loop and decides when it stops, and the tools only read data. The LLM only chooses which tool to call; it does not plan, and it changes nothing.
+
+**MCP tools** (MCP server `pico-sensor`, read-only):
+
+| Tool | Arguments | Result |
+|---|---|---|
+| `get_latest_readings` | `n`: integer, 1 to 100 | the last `n` readings, newest last |
+| `assess_climate` | none | statistics of the last 100 readings (now, average, min, max, trend) + assessment + advice |
+
+**Alternative flows.**
+- LLM not reachable, timeout, `503`, or no final text after 5 calls: the backend writes a rule-based recommendation from the same statistics (`"source": "rules"`). The page always shows a recommendation.
+- No readings yet: the page shows "No readings yet" (`"source": "none"`), the LLM is not called.
+- Repeated clicks within 60 s: the backend returns the last answer, so the shared school LLM is not flooded.
+
+**Constraints.**
+- Only the backend talks to the LLM and to the MCP server. The LLM never reaches the readings or the MCP server by itself.
+- The MCP server has no network port (it runs as a subprocess of the backend, stdio) and can only read the last 100 readings.
+- The API key of the school LLM is only in `.env`, never in git.
+
+## UC2: CI agent that chooses which tests to run (LLM agent)
+
+**Goal.** After each push, an agent looks at what changed and decides which test suites to run (firmware host tests, firmware on-target tests, web unit / integration / end-to-end tests). It explains its choice in a short report. Small changes do not run every suite.
+
+**Why it is an agent and not a single LLM call.** It has a goal, it decides by itself which tool to call next, it observes the results and repeats until it is done (loop), and it works inside guardrails. Unlike UC1, its decisions have effects: it plans which suites to run, it runs them, and its choice changes what the pipeline checks.
+
+**Trigger.** A GitLab pipeline started by a push.
+
+**Main flow.**
+1. The pipeline starts the agent with the goal and the list of tools.
+2. The agent reads the list of changed files.
+3. The agent lists the available test suites and decides which ones are affected.
+4. The agent runs the chosen suites one after the other and reads their results.
+5. If a result needs it (e.g. a failing web test after a change in `web/app/`), it can run one more related suite.
+6. The agent writes a final report in the job log: which suites, why, results. The job fails if a suite fails.
+
+**Tools** (ideally exposed by an MCP server in the CI job):
+
+| Tool | What it does |
+|---|---|
+| `changed_files` | list of files changed by the push (`git diff`) |
+| `list_suites` | test suites of the repository and the folders they cover |
+| `run_suite` | runs one suite from the list (fixed commands only) |
+| `read_result` | summary of the last run of a suite (passed, failed, log tail) |
+
+**Guardrails.**
+- At most 8 steps, timeout per suite.
+- `run_suite` only accepts suite names from `list_suites`; no free shell commands.
+- If the LLM is not reachable or gives no valid plan: run **all** suites (safe fallback).
+- No secrets in the prompt; the LLM key is a masked CI/CD variable.
+- No memory between pipelines for now (optional in the course, not needed for this use case).
+
+**Note.** Both use cases are deliberate over-engineering for a project of this size, as discussed in the course: see the critical assessment in the design specification.
