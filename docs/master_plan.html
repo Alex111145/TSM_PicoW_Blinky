@@ -35,10 +35,19 @@ td { border-bottom: 1px solid #dde2ea; padding: 3px 5px; vertical-align: top; }
 <body>
 
 <h1>TSM — Pico W IoT Project: Master Plan</h1>
-<div class="sub">Step-by-step to-do + team roles + repo/branch structure + issue tickets · requirements from Prof. Styger · first version 2026-09-24 · <b>status update 2026-09-25</b></div>
+<div class="sub">Step-by-step to-do + team roles + repo/branch structure + issue tickets · requirements from Prof. Styger · first version 2026-09-24 · <b>status update 2026-09-25</b> · <b>team and deadline update 2026-11-09</b></div>
 
 <div class="box"><b>What changed in this version.</b> Every phase and ticket now has a status (<span class="b done">DONE</span> <span class="b part">PARTIAL</span> <span class="b todo">TO DO</span> <span class="b wait">WAITING FOR COURSE</span>). Part 0 shows the whole project at a glance, Part 4 lists the tickets sorted by status and priority, Part 5 checks every requirement of the course text against the plan, Part 6 lists the corrections made to the first version, <b>Part 7 is the to-do list of each person</b>, <b>Part 8 explains how to use the mini frontend</b> already running, <b>Part 9 describes the GitLab setup script</b>, <b>Part 10 lists the deadlines</b>. Steps that did not match the real course firmware (e.g. <code>config.h</code>, topic names, build commands) have been fixed.</div>
 
+<div class="box warn"><b>Update 2026-11-09 (team change and new deadlines).</b> Parts 1–9 keep the history of September/October; the open work, the owners and the dates below are the current ones.<ul>
+<li><b>Team:</b> Alessio Gervasini (Person 1, coordinator), Person 2, Person 3. <b>Person 4 left the group on 9 Nov.</b> His finished work stays credited to him (T16 embedded CI/CD pipeline build/deliver: <code>cicd/Dockerfile</code>, <code>.gitlab-ci.yml</code>, changelog); only the open work was reassigned.</li>
+<li><b>Reassigned (former Person 4):</b> T12 Dockerfile + docker-compose (#15) → Person 3; T24 Docker MCP (#31) → Person 3; T15 web CI pipeline (#19) → Person 2; T14 web tests (#18) → Person 3; T17 on-target tests in CI (#21) → Alessio; T25 CI agent (#32, user story #42) → Person 2; T18 README (#22) → Person 2; T19 demo + kit return (#23) → Alessio.</li>
+<li><b>Docker/MCP decision:</b> the MCP server stays a stdio subprocess of the web container; there is no separate mcp-server container.</li>
+<li><b>User stories:</b> #37 design spec (Person 2 reviews sections 2, 3, 4, 7, 8 by 16 Nov); #38 LLM use cases (Person 3 reviews by 16 Nov); #39 poker planning + <code>poker_planning_retro.md</code> (Person 3, 20 Nov); #40 Docker Compose (Person 3, 30 Nov; Alessio does the broker in compose and the test with the board); #41 web tests in CI (Person 2, 30 Nov; Person 3 does the e2e Playwright job); #42 CI agent (Person 2, 7 Dec).</li>
+<li><b>Milestones:</b> <code>v0.1-mvp</code> (2 Oct) done; <code>v0.2-web</code> (6 Nov) done; <code>v0.3-design</code> 10–23 Nov (use cases, design draft, formative feedback of the professor by 23 Nov 23:59, poker planning); <code>v1.0-submission</code> until 10 Dec (internal goal: everything on <code>main</code>). Official final submission (early option): <b>16 Dec 2026 23:59</b>, with an email to both professors. The earlier dates (1 Dec, 27 Nov, 13 Nov, ...) are superseded.</li>
+<li><b>Design:</b> <code>design/design_specification.md</code> and <code>design/LLM-use-cases.md</code> are on <code>main</code> (draft); MCP diagram in <code>docs/mcp/</code>.</li>
+<li><b>LLM:</b> default is the school LLM (LiteLLM, model <code>qwen3.8:27b</code>, OpenAI-compatible); Ollama (<code>qwen3.5:9b</code>) is only the offline alternative.</li>
+</ul></div>
 <h2>Part 0 — Status at a glance</h2>
 <table>
 <tr><th style="width:21%">Phase</th><th style="width:12%">Status</th><th>Done</th><th style="width:30%">Missing</th></tr>
@@ -59,13 +68,13 @@ td { border-bottom: 1px solid #dde2ea; padding: 3px 5px; vertical-align: top; }
 <h3>Who does what</h3>
 <table>
 <tr><th style="width:15%">Person</th><th style="width:13%">Name</th><th>Does</th><th style="width:17%">Folders</th><th style="width:12%">Branch</th><th style="width:11%">Tickets</th></tr>
-<tr><td><b>1</b> Firmware &amp; SHT3x Lead</td><td></td><td>Firmware on the Pico W (SHT3x, WiFi, MQTT), reliability fixes, minimal server + dashboard, GitLab setup and first push. <span class="b done">phases 2–5 done</span> <span class="b done">GitLab done</span></td><td><code>firmware/</code>, <code>firmware-min/</code>, <code>tools/</code></td><td><code>embedded-mvp</code></td><td>2, 3, 4, 6, 6b, 6c, 7</td></tr>
-<tr><td><b>2</b> Hardware, Architecture &amp; PM</td><td></td><td>Board and milestones kept up to date, design v1 then final C4, embedded tests (Unity/CTest, also on the board), demo checklist, kit return.</td><td><code>docs/</code>, <code>firmware/src/tests/</code></td><td><code>docs-design</code>, <code>tests-cicd</code></td><td>11, 11b, 13, 13b, 19</td></tr>
-<tr><td><b>3</b> Web Backend, Frontend &amp; LLM</td><td></td><td>Full backend starting from the minimal server, <code>GET /raccomandazione</code> with LLM, final frontend (chart + recommendation), broker config, tests on own endpoints.</td><td><code>web/</code>, <code>broker/</code></td><td><code>web-mvp</code></td><td>5, 8, 9, 10, 14</td></tr>
-<tr><td><b>4</b> DevOps, Docker &amp; CI/CD</td><td></td><td>Dockerfile + docker-compose (web + Mosquitto), pytest setup, web pipeline, embedded pipeline, alignment with Software Evolution.</td><td><code>.gitlab-ci.yml</code>, <code>docker-compose.yml</code>, <code>web/Dockerfile</code>, <code>web/tests/</code></td><td><code>tests-cicd</code></td><td>12, 14, 15, 16, 17</td></tr>
+<tr><td><b>1</b> Firmware &amp; SHT3x Lead</td><td>Alessio Gervasini</td><td>Firmware on the Pico W (SHT3x, WiFi, MQTT), reliability fixes, minimal server + dashboard, GitLab setup and first push. <span class="b done">phases 2–5 done</span> <span class="b done">GitLab done</span></td><td><code>firmware/</code>, <code>firmware-min/</code>, <code>tools/</code></td><td><code>embedded-mvp</code></td><td>2, 3, 4, 6, 6b, 6c, 7</td></tr>
+<tr><td><b>2</b> Hardware, Architecture &amp; PM</td><td>Person 2</td><td>Board and milestones kept up to date, design v1 then final C4, embedded tests (Unity/CTest, also on the board), demo checklist, kit return.</td><td><code>docs/</code>, <code>firmware/src/tests/</code></td><td><code>docs-design</code>, <code>tests-cicd</code></td><td>11, 11b, 13, 13b, 19</td></tr>
+<tr><td><b>3</b> Web Backend, Frontend &amp; LLM</td><td>Person 3</td><td>Full backend starting from the minimal server, <code>GET /raccomandazione</code> with LLM, final frontend (chart + recommendation), broker config, tests on own endpoints.</td><td><code>web/</code>, <code>broker/</code></td><td><code>web-mvp</code></td><td>5, 8, 9, 10, 14</td></tr>
+<tr><td><b>4</b> DevOps, Docker &amp; CI/CD</td><td>Person 4 (left the group on 9 Nov)</td><td>Embedded pipeline build/deliver (T16, done, credited to him). Open work reassigned on 9 Nov: Dockerfile + docker-compose (Person 3), web pipeline (Person 2), web tests (Person 3), on-target tests in CI (Alessio).</td><td><code>.gitlab-ci.yml</code>, <code>docker-compose.yml</code>, <code>web/Dockerfile</code>, <code>web/tests/</code></td><td><code>tests-cicd</code></td><td>12, 14, 15, 16, 17</td></tr>
 <tr><td><b>Everyone</b></td><td>—</td><td>Toolchain on own laptop, README of own part, reviews of the others' MRs (never own).</td><td>—</td><td>—</td><td>1, 18</td></tr>
 </table>
-<p>Fill in the <i>Name</i> column when the GitLab members are added. Details per person: Part 2 (roles and status) and Part 7 (step-by-step to-do).</p>
+<p>Details per person: Part 2 (roles and status) and Part 7 (step-by-step to-do).</p>
 
 <h3>Done in addition to the first plan</h3>
 <ul>
@@ -152,7 +161,7 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <li><span class="b done">DONE</span> MQTT client subscribing to the firmware topics, in-memory storage capped at 100.</li>
 <li><span class="b done">DONE</span> <code>GET /misure</code> → last 100 values as JSON.</li>
 <li><span class="b part">PARTIAL</span> HTML/JS page with Chart.js (minimal version exists, final frontend missing).</li>
-<li><span class="b todo">TO DO</span> <code>GET /raccomandazione</code>: builds a prompt from the latest readings, calls an LLM API, returns advice text.</li>
+<li><span class="b todo">TO DO</span> <code>GET /raccomandazione</code>: builds a prompt from the latest readings, calls an LLM API, returns advice text. Default LLM: the school LLM (LiteLLM, <code>qwen3.8:27b</code>, OpenAI-compatible); Ollama (<code>qwen3.5:9b</code>) only as offline alternative.</li>
 <li><span class="b todo">TO DO</span> Show the LLM recommendation next to the chart.</li>
 </ol>
 <div class="box warn">Keep the LLM API key in an environment variable (<code>.env</code>, in <code>.gitignore</code>), commit only <code>.env.example</code>. Same for the MQTT password.</div>
@@ -166,6 +175,7 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 </ol>
 
 <h3>Phase 9 — Dockerization <span class="b todo">TO DO</span></h3>
+<div class="box">Owner now Person 3 (T12, #15; user story #40, 30 Nov; Alessio does the broker in compose and the test with the board). The MCP server stays a stdio subprocess of the web container: no separate mcp-server container (T24, #31, Person 3).</div>
 <ol>
 <li><code>Dockerfile</code> for the web app (Python base image, deps, expose port, start server).</li>
 <li><code>docker-compose.yml</code> with web app + Mosquitto (mount <code>mosquitto.conf</code> and the password file, publish port 1883 so the Pico can reach it).</li>
@@ -241,12 +251,13 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <li><span class="b part">PARTIAL</span> Phase 7: extend the minimal server into the full app — backend, final frontend, <code>GET /raccomandazione</code> with LLM.</li>
 <li><span class="b todo">TO DO</span> Phase 10 (web): write the web tests with Person 4.</li>
 </ol>
-<h3>Person 4 — DevOps, Docker &amp; CI/CD Specialist</h3>
+<h3>Person 4 — DevOps, Docker &amp; CI/CD Specialist (Person 4, left the group on 9 Nov)</h3>
+<p>His finished work (T16 embedded pipeline build/deliver) stays credited to him. Open work reassigned on 9 Nov:</p>
 <ol>
-<li><span class="b todo">TO DO</span> Phase 9: Dockerfile + docker-compose (web app + Mosquitto).</li>
-<li><span class="b todo">TO DO</span> Phase 10 (web): test framework setup (pytest), test stage in CI.</li>
-<li><span class="b todo">TO DO</span> Phase 11: <code>.gitlab-ci.yml</code> for web (build/test/deploy) and embedded (build/deliver/test).</li>
-<li><span class="b wait">WAITING</span> Phase 12: align the embedded pipeline with Software Evolution (self-hosted runner).</li>
+<li><span class="b todo">TO DO</span> Phase 9: Dockerfile + docker-compose (web app + Mosquitto) → now Person 3 (T12).</li>
+<li><span class="b todo">TO DO</span> Phase 10 (web): test framework setup (pytest), test stage in CI → now Person 3 (T14) and Person 2 (T15, web pipeline).</li>
+<li><span class="b todo">TO DO</span> Phase 11: <code>.gitlab-ci.yml</code> for web (build/test/deploy) → now Person 2 (T15); embedded build/deliver done by Person 4 (T16); embedded test on target → now Alessio (T17).</li>
+<li><span class="b wait">WAITING</span> Phase 12: align the embedded pipeline with Software Evolution (self-hosted runner) → now Alessio (T17).</li>
 </ol>
 
 <h2>Part 3 — Repo &amp; branch structure (branch-per-milestone)</h2>
@@ -262,15 +273,15 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
   firmware-min/              &lt;- our own minimal firmware (sht3x.c, main.c, credentials.h.example)
   web/                       &lt;- dashboard of ticket 6b (Person 3)
     server.py, index.html
-    tests/                   pytest (Person 4, ticket 14)
+    tests/                   pytest (Person 3, ticket 14)
     requirements.txt         paho-mqtt (+ FastAPI / LLM client later)
-    Dockerfile               (Person 4, ticket 12)
+    Dockerfile               (Person 3, ticket 12)
   broker/
     mosquitto.conf, firewall_hardening.ps1, mqtt_monitor.ps1
     broker_credentials.env.example    names only: MQTT_USER= / MQTT_PASS=
   tools/                     picow_shell.ps1, flash_course_release.ps1, wifi_scan/, avvia_dashboard.ps1
   docs/                      master plan, design v1 / C4 (Person 2)
-  docker-compose.yml         web + Mosquitto (Person 4)
+  docker-compose.yml         web + Mosquitto (Person 3)
   .gitlab-ci.yml             jobs split with rules: changes: [firmware/**], [web/**]
   .env.example               LLM key, broker host (no values)
   .gitignore
@@ -283,7 +294,7 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <tr><td><code>firmware/</code>, <code>firmware-min/</code>, <code>tools/</code></td><td>1</td><td><code>embedded-mvp</code></td></tr>
 <tr><td><code>firmware/src/tests/</code>, <code>docs/</code></td><td>2</td><td><code>tests-cicd</code>, <code>docs-design</code></td></tr>
 <tr><td><code>web/</code>, <code>broker/</code></td><td>3</td><td><code>web-mvp</code></td></tr>
-<tr><td><code>.gitlab-ci.yml</code>, <code>docker-compose.yml</code>, <code>web/Dockerfile</code>, <code>web/tests/</code></td><td>4</td><td><code>tests-cicd</code></td></tr>
+<tr><td><code>.gitlab-ci.yml</code>, <code>docker-compose.yml</code>, <code>web/Dockerfile</code>, <code>web/tests/</code></td><td>4 (Person 4, left 9 Nov: Person 3 for Docker/web tests, Person 2 for the web pipeline, Alessio for on-target tests)</td><td><code>tests-cicd</code></td></tr>
 </table>
 <p><b>To decide:</b> <code>firmware-min/</code> does not run on the board; it only documents the work of Phases 3–5. It can be dropped for a cleaner repo.</p>
 
@@ -308,8 +319,8 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <tr><td><code>embedded-mvp</code></td><td>2, 3, 4, 5 (firmware), 6b</td><td>Person 1 (lead), Person 2</td><td>SHT3x + WiFi + MQTT end-to-end</td><td><code>v0.1-mvp</code></td><td><span class="b part">code ready, not pushed</span></td></tr>
 <tr><td><code>web-mvp</code></td><td>5 (broker), 7</td><td>Person 3 (lead)</td><td>chart + LLM recommendation on real data</td><td><code>v0.2-web</code></td><td><span class="b part">PARTIAL</span></td></tr>
 <tr><td><code>docs-design</code></td><td>8</td><td>Person 2</td><td>diagram v1 ready</td><td>—</td><td><span class="b todo">TO DO</span></td></tr>
-<tr><td><code>tests-cicd</code></td><td>9, 10, 11</td><td>Person 4 (lead), Person 2 (embedded tests), Person 3 (web tests)</td><td>web + embedded pipelines green</td><td>prep <code>v1.0</code></td><td><span class="b todo">TO DO</span></td></tr>
-<tr><td><code>main</code> (direct MR)</td><td>12</td><td>Person 4</td><td>after Software Evolution labs</td><td><code>v1.0-submission</code></td><td><span class="b wait">WAITING</span></td></tr>
+<tr><td><code>tests-cicd</code></td><td>9, 10, 11</td><td>Person 4 until 9 Nov (now Person 3, Person 2, Alessio as above), Person 2 (embedded tests), Person 3 (web tests)</td><td>web + embedded pipelines green</td><td>prep <code>v1.0</code></td><td><span class="b todo">TO DO</span></td></tr>
+<tr><td><code>main</code> (direct MR)</td><td>12</td><td>Alessio (was Person 4)</td><td>after Software Evolution labs</td><td><code>v1.0-submission</code></td><td><span class="b wait">WAITING</span></td></tr>
 </table>
 
 <h3>Workflow on milestone branches</h3>
@@ -329,10 +340,10 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <h3>Who reviews whom</h3>
 <table>
 <tr><th>Person</th><th>Main branch</th><th>Typical reviewer</th></tr>
-<tr><td>1 — Firmware &amp; SHT3x Lead</td><td><code>embedded-mvp</code></td><td>Person 2 or Person 4 (once embedded CI exists)</td></tr>
+<tr><td>1 — Firmware &amp; SHT3x Lead</td><td><code>embedded-mvp</code></td><td>Person 2 or Person 3</td></tr>
 <tr><td>2 — Hardware, Architecture &amp; PM</td><td><code>docs-design</code>, <code>embedded-mvp</code></td><td>Person 1 or Person 3</td></tr>
-<tr><td>3 — Web Backend, Frontend &amp; LLM</td><td><code>web-mvp</code></td><td>Person 4 or Person 1</td></tr>
-<tr><td>4 — DevOps, Docker &amp; CI/CD</td><td><code>tests-cicd</code></td><td>Person 3 (web) or Person 1 (embedded)</td></tr>
+<tr><td>3 — Web Backend, Frontend &amp; LLM</td><td><code>web-mvp</code></td><td>Person 2 or Person 1</td></tr>
+<tr><td>4 — DevOps, Docker &amp; CI/CD (left 9 Nov; work now with Persons 1–3)</td><td><code>tests-cicd</code></td><td>Person 3 (web) or Person 1 (embedded)</td></tr>
 </table>
 <p>Nobody reviews their own MR.</p>
 
@@ -349,19 +360,21 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <tr><td>8</td><td>Backend + MQTT client + <code>GET /misure</code></td><td>7</td><td>web-mvp</td><td>Person 3</td><td>web</td><td><b style="color:#991b1b">high</b></td><td style="white-space:nowrap"><b>16 Oct</b></td><td><span class="b part">base by P1</span></td></tr>
 <tr><td>9</td><td>Frontend HTML/JS + Chart.js</td><td>7</td><td>web-mvp</td><td>Person 3</td><td>web</td><td>medium</td><td style="white-space:nowrap"><b>6 Nov</b></td><td><span class="b part">minimal by P1</span></td></tr>
 <tr><td colspan="9" style="background:#eef1f6;font-weight:700;padding-top:5px"><span class="b todo">TO DO</span> — can start now</td></tr>
-<tr><td>15</td><td>CI/CD web pipeline (build/test/deploy)</td><td>11</td><td>tests-cicd</td><td>Person 4</td><td>ci-cd</td><td><b style="color:#991b1b">high</b></td><td style="white-space:nowrap"><b>13 Nov</b></td><td><span class="b todo">TO DO</span></td></tr>
-<tr><td>16</td><td>CI/CD embedded pipeline (build/deliver/test)</td><td>11</td><td>tests-cicd</td><td>Person 4</td><td>ci-cd</td><td><b style="color:#991b1b">high</b></td><td style="white-space:nowrap"><b>16 Oct</b></td><td><span class="b todo">TO DO</span></td></tr>
+<tr><td>15</td><td>CI/CD web pipeline (build/test/deploy)</td><td>11</td><td>tests-cicd</td><td>Person 2 (was Person 4)</td><td>ci-cd</td><td><b style="color:#991b1b">high</b></td><td style="white-space:nowrap"><b>30 Nov</b></td><td><span class="b todo">TO DO</span></td></tr>
+<tr><td>16</td><td>CI/CD embedded pipeline (build/deliver/test)</td><td>11</td><td>tests-cicd</td><td>Person 4 (build/deliver, done); test on target: T17</td><td>ci-cd</td><td><b style="color:#991b1b">high</b></td><td style="white-space:nowrap"><b>16 Oct</b></td><td><span class="b part">build/deliver done</span></td></tr>
 <tr><td>10</td><td><code>GET /raccomandazione</code> (LLM) + shown next to chart</td><td>7</td><td>web-mvp</td><td>Person 3</td><td>web</td><td>medium</td><td style="white-space:nowrap"><b>30 Oct</b></td><td><span class="b todo">TO DO</span></td></tr>
 <tr><td>11</td><td>Block diagram + responsibilities (design v1)</td><td>8</td><td>docs-design</td><td>Person 2</td><td>design</td><td>medium</td><td style="white-space:nowrap"><b>16 Oct</b></td><td><span class="b todo">TO DO</span></td></tr>
-<tr><td>12</td><td>Dockerfile + docker-compose (web + Mosquitto)</td><td>9</td><td>tests-cicd</td><td>Person 4</td><td>ci-cd</td><td>medium</td><td style="white-space:nowrap"><b>30 Oct</b></td><td><span class="b todo">TO DO</span></td></tr>
+<tr><td>12</td><td>Dockerfile + docker-compose (web + Mosquitto)</td><td>9</td><td>tests-cicd</td><td>Person 3 (was Person 4)</td><td>ci-cd</td><td>medium</td><td style="white-space:nowrap"><b>30 Nov</b></td><td><span class="b todo">TO DO</span></td></tr>
 <tr><td>13</td><td>Embedded unit tests Unity/CTest (conversion, CRC, payload)</td><td>10</td><td>tests-cicd</td><td>Person 2</td><td>test</td><td>medium</td><td style="white-space:nowrap"><b>23 Oct</b></td><td><span class="b todo">TO DO</span></td></tr>
 <tr><td>13b</td><td><i>new:</i> Embedded tests executed on the board (CTest + J-Link)</td><td>10</td><td>tests-cicd</td><td>Person 2</td><td>test</td><td>medium</td><td style="white-space:nowrap"><b>6 Nov</b></td><td><span class="b todo">TO DO</span></td></tr>
-<tr><td>18</td><td><i>new:</i> README (how to build, flash, run, configure) + <code>.env.example</code></td><td>—</td><td>each branch</td><td>everyone</td><td>chore</td><td>medium</td><td style="white-space:nowrap"><b>27 Nov</b></td><td><span class="b todo">TO DO</span></td></tr>
-<tr><td>19</td><td><i>new:</i> Final demo checklist + return the kit by the exam date</td><td>—</td><td>—</td><td>Person 2</td><td>chore</td><td style="color:#5b6475">low</td><td style="white-space:nowrap"><b>27 Nov</b></td><td><span class="b todo">TO DO</span></td></tr>
+<tr><td>18</td><td><i>new:</i> README (how to build, flash, run, configure) + <code>.env.example</code></td><td>—</td><td>each branch</td><td>Person 2 (everyone keeps their part)</td><td>chore</td><td>medium</td><td style="white-space:nowrap"><b>10 Dec</b></td><td><span class="b todo">TO DO</span></td></tr>
+<tr><td>19</td><td><i>new:</i> Final demo checklist + return the kit by the exam date</td><td>—</td><td>—</td><td>Alessio</td><td>chore</td><td style="color:#5b6475">low</td><td style="white-space:nowrap"><b>10 Dec</b></td><td><span class="b todo">TO DO</span></td></tr>
+<tr><td>24</td><td><i>new:</i> Docker MCP (stdio subprocess of the web container, no separate container)</td><td>9</td><td>tests-cicd</td><td>Person 3</td><td>ci-cd</td><td>medium</td><td style="white-space:nowrap"><b>30 Nov</b></td><td><span class="b todo">TO DO</span></td></tr>
+<tr><td>25</td><td><i>new:</i> CI agent (user story #42)</td><td>11</td><td>tests-cicd</td><td>Person 2</td><td>ci-cd</td><td>medium</td><td style="white-space:nowrap"><b>7 Dec</b></td><td><span class="b todo">TO DO</span></td></tr>
 <tr><td colspan="9" style="background:#eef1f6;font-weight:700;padding-top:5px"><span class="b wait">WAITING</span> — blocked by a course or by another ticket</td></tr>
-<tr><td>11b</td><td><i>new:</i> Final design (C4 + deployment + sequence) after feedback</td><td>8</td><td>docs-design</td><td>Person 2</td><td>design</td><td>medium</td><td style="white-space:nowrap"><b>20 Nov</b></td><td><span class="b wait">WAITING</span></td></tr>
-<tr><td>14</td><td>Web tests (pytest, ~4 tests of the required types)</td><td>10</td><td>tests-cicd</td><td>Person 4 + Person 3</td><td>test</td><td>medium</td><td style="white-space:nowrap"><b>20 Nov</b></td><td><span class="b wait">WAITING</span></td></tr>
-<tr><td>17</td><td>Align embedded pipeline to Software Evolution</td><td>12</td><td>main (quick MR)</td><td>Person 4</td><td>ci-cd</td><td style="color:#5b6475">low</td><td style="white-space:nowrap"><b>27 Nov</b></td><td><span class="b wait">WAITING</span></td></tr>
+<tr><td>11b</td><td><i>new:</i> Final design (C4 + deployment + sequence) after feedback</td><td>8</td><td>docs-design</td><td>Person 2</td><td>design</td><td>medium</td><td style="white-space:nowrap"><b>10 Dec</b> (draft + feedback by 23 Nov)</td><td><span class="b wait">WAITING</span></td></tr>
+<tr><td>14</td><td>Web tests (pytest, ~4 tests of the required types)</td><td>10</td><td>tests-cicd</td><td>Person 3 (was Person 4 + Person 3)</td><td>test</td><td>medium</td><td style="white-space:nowrap"><b>30 Nov</b></td><td><span class="b wait">WAITING</span></td></tr>
+<tr><td>17</td><td>Align embedded pipeline to Software Evolution / on-target tests in CI</td><td>12</td><td>main (quick MR)</td><td>Alessio (was Person 4)</td><td>ci-cd</td><td style="color:#5b6475">low</td><td style="white-space:nowrap"><b>10 Dec</b></td><td><span class="b wait">WAITING</span></td></tr>
 <tr><td colspan="9" style="background:#eef1f6;font-weight:700;padding-top:5px"><span class="b done">DONE</span> — push to GitLab, then move to In Review</td></tr>
 <tr><td>2</td><td>Build/flash course base project</td><td>2</td><td>embedded-mvp</td><td>Person 1</td><td>embedded</td><td><b style="color:#991b1b">high</b></td><td style="white-space:nowrap"><b>2 Oct</b></td><td><span class="b done">DONE</span></td></tr>
 <tr><td>3</td><td>SHT3x driver + I2C read verification</td><td>3</td><td>embedded-mvp</td><td>Person 1</td><td>embedded</td><td><b style="color:#991b1b">high</b></td><td style="white-space:nowrap"><b>2 Oct</b></td><td><span class="b done">DONE</span></td></tr>
@@ -372,12 +385,13 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <tr><td>7</td><td>GitLab project, board, labels, milestones, first push</td><td>6</td><td>— (admin)</td><td>Person 1</td><td>chore</td><td><b style="color:#991b1b">high</b></td><td style="white-space:nowrap"><b>25 Sep</b></td><td><span class="b done">DONE</span></td></tr>
 <tr><td>5</td><td>Local MQTT broker (Mosquitto + auth) install/test</td><td>5</td><td>web-mvp</td><td>Person 3</td><td>web</td><td>medium</td><td style="white-space:nowrap"><b>2 Oct</b></td><td><span class="b done">DONE (P1)</span></td></tr>
 </table>
-<p>Each row = a real GitLab issue, created by <code>tools/gitlab_setup.py</code> with the ticket number as prefix of the title (e.g. "T3 SHT3x driver…"). GitLab gives every issue its own number (<code>#iid</code>), which is not the same as the ticket number because of 6b, 6c, 11b, 13b: in the MR write <code>Closes #&lt;iid&gt;</code> using the number shown by GitLab.</p>
+<p>Owners and due dates in this table were updated on 2026-11-09 (Person 4 left the group). Each row = a real GitLab issue, created by <code>tools/gitlab_setup.py</code> with the ticket number as prefix of the title (e.g. "T3 SHT3x driver…"). GitLab gives every issue its own number (<code>#iid</code>), which is not the same as the ticket number because of 6b, 6c, 11b, 13b: in the MR write <code>Closes #&lt;iid&gt;</code> using the number shown by GitLab.</p>
 <h3>Milestone tags</h3>
 <ul>
-<li><code>v0.1-mvp</code> (<b>due 2 Oct 2026</b>) — Phases 3+4+5 + minimal data link merged. <b>Code ready: can be tagged as soon as it is pushed and reviewed.</b></li>
-<li><code>v0.2-web</code> (<b>due 6 Nov 2026</b>) — Phase 7 (chart + LLM recommendation) merged, working end-to-end.</li>
-<li><code>v1.0-submission</code> (<b>due 1 Dec 2026</b>) — hand-in: Phase 8 (design) + Phase 10 (tests) + Phase 11 (CI/CD) green on main.</li>
+<li><code>v0.1-mvp</code> (<b>due 2 Oct 2026</b>) — Phases 3+4+5 + minimal data link merged. <span class="b done">DONE</span></li>
+<li><code>v0.2-web</code> (<b>due 6 Nov 2026</b>) — Phase 7 (chart + LLM recommendation) merged, working end-to-end. <span class="b done">DONE</span></li>
+<li><code>v0.3-design</code> (<b>10–23 Nov 2026</b>) — LLM use cases, design draft and formative feedback of the professor by 23 Nov 23:59, poker planning.</li>
+<li><code>v1.0-submission</code> (<b>until 10 Dec 2026</b>, internal goal: everything on <code>main</code>) — hand-in: Phase 8 (design) + Phase 10 (tests) + Phase 11 (CI/CD) green on main. Official final submission (early option): 16 Dec 2026 23:59, with an email to both professors.</li>
 </ul>
 
 <h2 class="pb">Part 5 — Requirements check (course text → plan)</h2>
@@ -446,7 +460,7 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <li>☐ <b>medium</b> — ticket 13: ~4 Unity/CTest unit tests in <code>firmware/src/tests</code> (preset <code>Test</code>): raw SHT3x → °C / %RH, CRC-8, JSON payload, one more to choose.</li>
 <li>☐ <b>medium</b> — ticket 13b: run the same tests on the board through J-Link with CTest.</li>
 <li>☐ <b>medium</b> — ticket 11b: final design (C4 + deployment + sequence) after the Software Architecture course and the feedback.</li>
-<li>☐ <b>low</b> — ticket 19: demo checklist, return the kit by the exam date.</li>
+<li>☐ <b>low</b> — ticket 19: demo checklist, return the kit by the exam date (now Alessio).</li>
 </ol>
 
 <h3>Person 3 — Web Backend, Frontend &amp; LLM</h3>
@@ -454,17 +468,17 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <li>☐ <b>high</b> — ticket 8: start from the mini server (Part 8). Decide: extend <code>server.py</code> or rewrite it in FastAPI. Keep <code>GET /misure</code> with the same JSON format (tests and Docker depend on it).</li>
 <li>☐ <b>medium</b> — ticket 10: <code>GET /raccomandazione</code>. Take the last readings from <code>/misure</code>, build the prompt (average temperature/humidity, trend), call the LLM, return the text. API key only in an environment variable (<code>.env</code>, listed in <code>.env.example</code> without value).</li>
 <li>☐ <b>medium</b> — ticket 9: final frontend. Chart (Chart.js is already used) + recommendation box next to it + status of Pico/broker. Reuse the pills and cards of <code>index.html</code> if useful.</li>
-<li>☐ <b>medium</b> — ticket 14 (with Person 4): tests on your own endpoints.</li>
+<li>☐ <b>medium</b> — ticket 14: web tests (now owned by Person 3; the e2e Playwright job of user story #41 is hers too).</li>
 <li>☐ <b>medium</b> — tag <code>v0.2-web</code> when chart + LLM work on real data.</li>
 </ol>
 
-<h3>Person 4 — DevOps, Docker &amp; CI/CD</h3>
+<h3>Person 4 — DevOps, Docker &amp; CI/CD (Person 4, left the group on 9 Nov: open items reassigned)</h3>
 <ol>
-<li>☐ <b>high</b> — ticket 16: embedded pipeline. Start from <code>TSM_PicoW_Blinky/.gitlab/*.yml</code>: stage <i>build</i> (preset Release), <i>deliver</i> (<code>.uf2</code>/<code>.elf</code> as artifact), <i>test</i> (preset Test).</li>
-<li>☐ <b>high</b> — ticket 15: web pipeline, stages build (Docker image) / test (pytest) / deploy.</li>
-<li>☐ <b>medium</b> — ticket 12: <code>Dockerfile</code> for the web app + <code>docker-compose.yml</code> with Mosquitto (reuse <code>broker/mosquitto.conf</code>; password file mounted, not copied into the image). Inside the container the broker is <code>mosquitto</code>, not <code>localhost</code>.</li>
-<li>☐ <b>medium</b> — ticket 14: pytest setup + CI stage; first test ideas: <code>/misure</code> returns a list ≤ 100, JSON fields present, 404 on unknown path, MQTT message → value in <code>/misure</code>.</li>
-<li>☐ <b>low</b> — ticket 17: align the embedded pipeline with the Software Evolution labs (self-hosted runner connected to the board).</li>
+<li>☐ <b>high</b> — ticket 16: embedded pipeline (build/deliver done by Person 4; test on target → ticket 17, Alessio). Start from <code>TSM_PicoW_Blinky/.gitlab/*.yml</code>: stage <i>build</i> (preset Release), <i>deliver</i> (<code>.uf2</code>/<code>.elf</code> as artifact), <i>test</i> (preset Test).</li>
+<li>☐ <b>high</b> — ticket 15 (now Person 2): web pipeline, stages build (Docker image) / test (pytest) / deploy.</li>
+<li>☐ <b>medium</b> — ticket 12 (now Person 3): <code>Dockerfile</code> for the web app + <code>docker-compose.yml</code> with Mosquitto (reuse <code>broker/mosquitto.conf</code>; password file mounted, not copied into the image). Inside the container the broker is <code>mosquitto</code>, not <code>localhost</code>.</li>
+<li>☐ <b>medium</b> — ticket 14 (now Person 3): pytest setup + CI stage; first test ideas: <code>/misure</code> returns a list ≤ 100, JSON fields present, 404 on unknown path, MQTT message → value in <code>/misure</code>.</li>
+<li>☐ <b>low</b> — ticket 17 (now Alessio): align the embedded pipeline with the Software Evolution labs (self-hosted runner connected to the board).</li>
 </ol>
 
 <h2 class="pb">Part 8 — How to use the mini frontend (ticket 6b)</h2>
@@ -574,13 +588,14 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <div class="box warn">Needs Python 3 with <code>requests</code>. Issue <b>weights</b> are not set by the script (not available on every GitLab plan): add them by hand on the board during planning.</div>
 
 
-<h2 class="pb">Part 10 — Deadlines (target: whole project ready on 1 December 2026)</h2>
-<p>Set on 2026-09-25. Dates are also on the GitLab milestones and issues (<code>tools/gitlab_setup.py</code>, <code>MILESTONE_DUE</code> / <code>DUE</code>) and in the repo README. Planned by workload: each person has 4–5 open tickets spread over ~9 weeks, heavy tickets get 2 weeks, tickets that wait for a course are placed after it, and the last days are a buffer.</p>
+<h2 class="pb">Part 10 — Deadlines (updated 2026-11-09: everything on main by 10 December 2026, official submission 16 December 2026)</h2>
+<p>Set on 2026-09-25, <b>updated on 2026-11-09</b> (team change, new milestones; see the box at the top). Dates are also on the GitLab milestones and issues (<code>tools/gitlab_setup.py</code>, <code>MILESTONE_DUE</code> / <code>DUE</code>) and in the repo README. Planned by workload: each person has 4–5 open tickets spread over ~9 weeks, heavy tickets get 2 weeks, tickets that wait for a course are placed after it, and the last days are a buffer.</p>
 <table>
 <tr><th style="width:22%">Milestone</th><th style="width:16%">Due</th><th>Content</th></tr>
 <tr><td><code>v0.1-mvp</code></td><td><b>Fri 2 Oct 2026</b></td><td>embedded MVP reviewed and merged (sensor + WiFi + MQTT + minimal data link)</td></tr>
 <tr><td><code>v0.2-web</code></td><td><b>Fri 6 Nov 2026</b></td><td>web app with chart + LLM recommendation on real data</td></tr>
-<tr><td><code>v1.0-submission</code></td><td><b>Tue 1 Dec 2026</b></td><td>design, tests, Docker and CI/CD green on <code>main</code></td></tr>
+<tr><td><code>v0.3-design</code></td><td><b>10–23 Nov 2026</b></td><td>use cases, design draft, formative feedback of the professor by 23 Nov 23:59, poker planning</td></tr>
+<tr><td><code>v1.0-submission</code></td><td><b>until 10 Dec 2026</b></td><td>design, tests, Docker and CI/CD green on <code>main</code>; official final submission 16 Dec 2026 23:59 (email to both professors)</td></tr>
 </table>
 
 <table>
@@ -590,21 +605,21 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <tr><td>2</td><td>T11 design v1</td><td>16 Oct</td><td>before the formative feedback</td></tr>
 <tr><td>2</td><td>T13 embedded unit tests</td><td>23 Oct</td><td>firmware stable, framework already in the course project</td></tr>
 <tr><td>2</td><td>T13b tests on the board</td><td>6 Nov</td><td>after T13, needs J-Link setup</td></tr>
-<tr><td>2</td><td>T11b final design</td><td>20 Nov</td><td>after the Software Architecture course and the feedback</td></tr>
-<tr><td>2</td><td>T19 demo checklist + kit return</td><td>27 Nov</td><td>last check before hand-in</td></tr>
+<tr><td>2</td><td>T11b final design (after the feedback of 23 Nov)</td><td>10 Dec</td><td>after the Software Architecture course and the feedback</td></tr>
+<tr><td>1 (Alessio)</td><td>T19 demo checklist + kit return (was Person 2)</td><td>10 Dec</td><td>last check before hand-in</td></tr>
 <tr><td>3</td><td>T5 broker review (done)</td><td>2 Oct</td><td>only review</td></tr>
 <tr><td>3</td><td>T8 backend + <code>GET /misure</code></td><td>16 Oct</td><td>start from the existing server; Docker and tests depend on it</td></tr>
 <tr><td>3</td><td>T10 <code>GET /raccomandazione</code> (LLM)</td><td>30 Oct</td><td>heaviest web ticket: 2 weeks</td></tr>
 <tr><td>3</td><td>T9 final frontend</td><td>6 Nov</td><td>needs T10 → closes <code>v0.2-web</code></td></tr>
-<tr><td>4</td><td>T16 embedded pipeline</td><td>16 Oct</td><td>build/deliver can start now (templates exist); test stage after T13</td></tr>
-<tr><td>4</td><td>T12 Docker + compose</td><td>30 Oct</td><td>after T8 (env variables)</td></tr>
-<tr><td>4</td><td>T15 web pipeline</td><td>13 Nov</td><td>needs the Docker image</td></tr>
-<tr><td>3 + 4</td><td>T14 web tests</td><td>20 Nov</td><td>after the test course; runs in T15</td></tr>
-<tr><td>4</td><td>T17 Software Evolution alignment</td><td>27 Nov</td><td>after the labs are released</td></tr>
-<tr><td>Everyone</td><td>T18 README of own part</td><td>27 Nov</td><td>updated along the way, final check</td></tr>
+<tr><td>4 (Person 4, left 9 Nov)</td><td>T16 embedded pipeline build/deliver (done, credited to him)</td><td>16 Oct</td><td>build/deliver can start now (templates exist); test stage after T13</td></tr>
+<tr><td>3 (Person 3)</td><td>T12 Docker + compose (was Person 4); T24 Docker MCP as stdio subprocess</td><td>30 Nov</td><td>after T8 (env variables)</td></tr>
+<tr><td>2 (Person 2)</td><td>T15 web pipeline (was Person 4); T25 CI agent</td><td>30 Nov (T25: 7 Dec)</td><td>needs the Docker image</td></tr>
+<tr><td>3 (Person 3)</td><td>T14 web tests (was Person 3 + 4); e2e Playwright job</td><td>30 Nov</td><td>after the test course; runs in T15</td></tr>
+<tr><td>1 (Alessio)</td><td>T17 Software Evolution alignment / on-target tests in CI (was Person 4)</td><td>10 Dec</td><td>after the labs are released</td></tr>
+<tr><td>2 (Person 2) + everyone</td><td>T18 README (everyone keeps their part current)</td><td>10 Dec</td><td>updated along the way, final check</td></tr>
 </table>
-<div class="box">27 Nov – 1 Dec: buffer for fixes, full demo run, tag <code>v1.0-submission</code>. If a course date moves (feedback session, Software Evolution labs), move only the tickets that depend on it.</div>
+<div class="box">10–16 Dec: buffer for fixes, full demo run, tag <code>v1.0-submission</code>; official submission 16 Dec 2026 23:59. If a course date moves (feedback session, Software Evolution labs), move only the tickets that depend on it.</div>
 
-<div class="foot">TSM — Pico W IoT Project · to-do + team roles + repo/branch structure + issue tickets · status update 2026-09-25</div>
+<div class="foot">TSM — Pico W IoT Project · to-do + team roles + repo/branch structure + issue tickets · status update 2026-09-25 · team and deadline update 2026-11-09</div>
 </body>
 </html>
