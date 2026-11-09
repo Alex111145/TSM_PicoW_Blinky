@@ -2,6 +2,7 @@
 
 **Draft for formative feedback.** Group 3: Alessio Gervasini, Person 3, Person 2.
 Repository: `group-3/group-3`, folder `design/`. Use cases: [LLM-use-cases.md](LLM-use-cases.md).
+MCP diagram of the lesson of 27 Oct (already sent to the professor): [Corrected_Diagram_MCP.pdf](../docs/mcp/Corrected_Diagram_MCP.pdf) and [Roles_MCP.pdf](../docs/mcp/Roles_MCP.pdf). At that time the LLM was Ollama; now it is the school LLM (section 7), the roles are the same.
 
 ## 1. System in one paragraph
 
@@ -291,7 +292,7 @@ flowchart LR
 
 | View | Question | Covered by |
 |---|---|---|
-| Logical | which parts and classes, how they relate | C4 level 2 (section 4), code diagrams (section 5), patterns (section 2) |
+| Logical | which parts and classes, how they relate | C4 level 2 (section 4), code diagrams (section 5), patterns (section 2), MCP roles diagram (`docs/mcp/`) |
 | Process | what happens at runtime | sequence diagram «Get recommendation» + sensor path (section 6) |
 | Development | how the code is organised | monorepo: `firmware/` (firmware that runs on the board), `firmware-min/` (minimal prototype, its helpers are host-tested), `web/` (`app/`, `mcp_server/`, `tests/`), `broker/`, `cicd/`, `docs/`, `design/` (this document), `tools/`; layers in section 2.1 |
 | Physical | where things run, which ports, Docker or not | deployment and tech stack (section 7) |
