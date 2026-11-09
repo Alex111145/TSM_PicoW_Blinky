@@ -8,6 +8,7 @@ variables:
 
 stages:
   - build
+  - test
   - deploy
 
 # build job
@@ -39,6 +40,37 @@ build:
     paths:
       - ${APP_NAME}.uf2
       - doxygen-html/
+    expire_in: 1 week
+
+
+# On-target tests (T17): the Unity tests run on the real Pico W through J-Link (CTest + JRun),
+# as in the Software Evolution labs. Shared runners have no board, so this job needs the
+# self-hosted runner with the tag "pico-board" (laptop with the kit, see cicd/README.md).
+# It only runs when the project variable PICO_RUNNER is "1": without the kit the pipeline
+# does not wait for a runner that is offline.
+test-on-target:
+  stage: test
+  tags:
+    - pico-board
+  needs: []
+  rules:
+    - if: '$PICO_RUNNER != "1"'
+      when: never
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_COMMIT_BRANCH'
+      changes:
+        - firmware/**/*
+  script:
+    # same commands as in firmware/src/tests/README.md; JRun reports the Unity result to CTest
+    - cd firmware
+    - cmake --preset Test
+    - cmake --build --preset app-test
+    - ctest --test-dir build/Test --output-on-failure --verbose
+  artifacts:
+    when: always
+    paths:
+      - firmware/build/Test/Testing/
     expire_in: 1 week
 
 
