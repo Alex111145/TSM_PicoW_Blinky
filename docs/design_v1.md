@@ -1,5 +1,7 @@
 # Block diagram and responsibilities (design v1)
 
+> Older v1 diagram, superseded by the C4 diagrams in [design/design_specification.md](../design/design_specification.md).
+
 This diagram shows the main path from sensing to visualization and recommendation.
 
 ![System block diagram](<images/task 11.jpg>)
