@@ -12,7 +12,7 @@ Two use cases, as required: one with simple MCP tool calling and one with an LLM
 
 ## UC1: Get recommendation (simple MCP tool calling)
 
-**Goal.** The user wants a short advice on the room climate (e.g. "open the window", "the air is too dry"), based on the last readings of the sensor.
+**Goal.** The user wants a short piece of advice on the room climate (e.g. "open the window", "the air is too dry"), based on the last readings of the sensor.
 
 **Baseline without LLM.** The button «Get temperature» shows the last reading (`GET /misure`). The LLM is called only when the user clicks «Get recommendation».
 
