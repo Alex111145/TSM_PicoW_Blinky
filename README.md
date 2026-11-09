@@ -52,7 +52,7 @@ Internal goal: **everything on `main` on 10 December 2026**. Official deadline (
 | `firmware-min/` | our minimal firmware (SHT3x, WiFi, MQTT) | Alessio |
 | `web/` | backend, frontend, MCP server, LLM recommendation | Person 3 |
 | `web/tests/` | pytest (unit, integration, end-to-end with Playwright) | Person 3 |
-| `broker/` | Mosquitto configuration | Alessio |
+| `broker/` | Mosquitto configuration | Person 3 (T5), Alessio (Docker part, #40) |
 | `design/` | design specification and LLM use cases | everyone |
 | `docs/` | MCP diagram (`docs/mcp/`), design v1, master plan | Alessio, Person 2 |
 | `tools/` | Pico shell, flash and GitLab setup scripts | Alessio |
