@@ -47,6 +47,7 @@ td { border-bottom: 1px solid #dde2ea; padding: 3px 5px; vertical-align: top; }
 <li><b>Milestones:</b> <code>v0.1-mvp</code> (2 Oct) done; <code>v0.2-web</code> (6 Nov) done; <code>v0.3-design</code> 10–23 Nov (use cases, design draft, formative feedback of the professor by 23 Nov 23:59, poker planning); <code>v1.0-submission</code> until 10 Dec (internal goal: everything on <code>main</code>). Official final submission (early option): <b>16 Dec 2026 23:59</b>, with an email to both professors. The earlier dates (1 Dec, 27 Nov, 13 Nov, ...) are superseded.</li>
 <li><b>Design:</b> <code>design/design_specification.md</code> and <code>design/LLM-use-cases.md</code> are on <code>main</code> (draft); MCP diagram in <code>docs/mcp/</code>.</li>
 <li><b>LLM:</b> default is the school LLM (LiteLLM, model <code>qwen3.8:27b</code>, OpenAI-compatible); Ollama (<code>qwen3.5:9b</code>) is only the offline alternative.</li>
+<li><b>Test run 2026-11-09</b> (fresh clone of <code>main</code> at <code>90f9cf6</code>): on-target CTest + J-Run Led 2/2, Sensor 1/1, DNS 1/1 (3/3 passed, 14.2 s); host Unity <code>HostTest</code> 4/4; web pytest 5/5 (3 unit, 1 integration, 1 e2e). <b>#17 T13b closed</b> with the results as a comment. <b>#18 T14</b>: label <code>blocked</code> removed, moved to Doing, still open for Person 3 (missing: tests in CI #41, test types after the lesson of 8 Dec). The J-Link "Terms of use" dialog must be accepted once a day, otherwise every on-target test times out (relevant for T17).</li>
 </ul></div>
 <h2>Part 0 — Status at a glance</h2>
 <table>
@@ -604,7 +605,7 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <tr><td>1</td><td>T2, T3, T4, T6, T6b, T6c: MR <code>embedded-mvp</code> reviewed and merged, tag <code>v0.1-mvp</code></td><td>2 Oct</td><td>code already done: only review</td></tr>
 <tr><td>2</td><td>T11 design v1</td><td>16 Oct</td><td>before the formative feedback</td></tr>
 <tr><td>2</td><td>T13 embedded unit tests</td><td>23 Oct</td><td>firmware stable, framework already in the course project</td></tr>
-<tr><td>2</td><td>T13b tests on the board</td><td>6 Nov</td><td>after T13, needs J-Link setup</td></tr>
+<tr><td>2</td><td>T13b tests on the board <span class="b done">DONE</span> (closed 9 Nov: 3/3 passed on the Pico W)</td><td>6 Nov</td><td>after T13, needs J-Link setup</td></tr>
 <tr><td>2</td><td>T11b final design (after the feedback of 23 Nov)</td><td>7 Dec</td><td>after the Software Architecture course and the feedback</td></tr>
 <tr><td>1 (Alessio)</td><td>T19 demo checklist + kit return (was Person 2; kit return itself by the exam date)</td><td>27 Nov</td><td>last check before hand-in</td></tr>
 <tr><td>3</td><td>T5 broker review (done)</td><td>2 Oct</td><td>only review</td></tr>
@@ -614,7 +615,7 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <tr><td>4 (Person 4, left 9 Nov)</td><td>T16 embedded pipeline build/deliver (done, credited to him)</td><td>16 Oct</td><td>build/deliver can start now (templates exist); test stage after T13</td></tr>
 <tr><td>3 (Person 3)</td><td>T12 Docker + compose (was Person 4); T24 Docker MCP as stdio subprocess</td><td>30 Nov</td><td>after T8 (env variables)</td></tr>
 <tr><td>2 (Person 2)</td><td>T15 web pipeline (was Person 4); T25 CI agent</td><td>30 Nov (T25: 7 Dec)</td><td>needs the Docker image</td></tr>
-<tr><td>3 (Person 3)</td><td>T14 web tests (was Person 3 + 4); e2e Playwright job</td><td>10 Dec</td><td>after the test course; runs in T15</td></tr>
+<tr><td>3 (Person 3)</td><td>T14 web tests (was Person 3 + 4); e2e Playwright job <span class="b part">PARTIAL</span> (5/5 pass locally; CI job missing)</td><td>10 Dec</td><td>after the test course; runs in T15</td></tr>
 <tr><td>1 (Alessio)</td><td>T17 Software Evolution alignment / on-target tests in CI (was Person 4)</td><td>27 Nov</td><td>after the labs are released</td></tr>
 <tr><td>2 (Person 2) + everyone</td><td>T18 README (everyone keeps their part current)</td><td>7 Dec</td><td>updated along the way, final check</td></tr>
 </table>
