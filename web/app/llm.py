@@ -4,6 +4,7 @@ import time
 import urllib.request
 
 CACHE_S = 300  # ask the LLM at most every 5 minutes, otherwise return the cached text
+COOLDOWN_S = 60  # ?refresh=true asks again only after this, so clicks cannot flood the shared school LLM
 TREND_MIN = 0.5  # °C or %RH change over the window that counts as rising/falling
 MAX_STEPS = 5  # LLM calls per recommendation; the tool loop stops here
 
@@ -112,7 +113,7 @@ async def run_tool_loop(settings, tools, ask=ask_llm):
 
 class Recommender:
     """Recommendation for the latest readings: LLM tool loop over MCP if available, rules otherwise;
-    cached for CACHE_S."""
+    cached for CACHE_S, or for COOLDOWN_S with refresh=True."""
 
     def __init__(self, settings, tools=None, ask=ask_llm, clock=time.time):
         self.settings = settings
@@ -124,7 +125,7 @@ class Recommender:
 
     async def get(self, misure, refresh=False):
         async with self.lock:
-            if self.cached and not refresh and self.clock() - self.cached["generated_at"] < CACHE_S:
+            if self.cached and self.clock() - self.cached["generated_at"] < (COOLDOWN_S if refresh else CACHE_S):
                 return self.cached
             s = summarize(misure)
             if s is None:
