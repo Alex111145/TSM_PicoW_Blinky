@@ -305,9 +305,3 @@ flowchart LR
 - **UC2 without an agent:** GitLab `rules: changes` already selects jobs by folder, deterministically and for free. An agent adds cost, latency and non-deterministic decisions, so it needs guardrails and a "run everything" fallback.
 - **When the agent would be worth it:** a large monorepo with many slow or flaky suites, where choosing tests from the content of a change (not only its folder) saves real time.
 - **Why we still do it:** it is the learning goal of the course (MCP, tool loop, agents); we kept it small, read-only and with fallbacks so the app works without the LLM.
-
-## 10. Open points for the feedback
-
-1. Is it correct to classify our use of MQTT as the publish-subscribe **style**, given that it is used only between the sensor and the backend?
-2. Is a JSON file in a Docker volume acceptable as the data tier of the 3-tier pattern, or should we use a database container?
-3. Is the level of detail of the code diagrams (section 5) what you expect?
