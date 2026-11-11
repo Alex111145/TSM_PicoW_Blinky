@@ -60,7 +60,7 @@ flowchart TB
     user -- "views readings, clicks buttons<br/>[HTTP, browser]" --> sys
     sys -- "asks for a recommendation,<br/>gets tool calls / text [HTTPS]" --> llm
     dev -- "pushes code, manages issues" --> gitlab
-    gitlab -- "builds and releases the firmware,<br/>tests on the board (in progress)" --> sys
+    gitlab -- "builds and releases the firmware,<br/>runs the tests on the board" --> sys
     gitlab -. "CI agent asks the LLM<br/>which tests to run (planned)" .-> llm
 ```
 
@@ -270,8 +270,8 @@ CI/CD infrastructure:
 flowchart LR
     push["git push / tag vX.Y.Z"] --> gl["GitLab pipeline"]
     gl --> build["<b>build</b> (Docker-in-Docker runner)<br/>Ubuntu 24.04, arm-none-eabi-gcc,<br/>Pico SDK 2.1.1, CMake/Ninja, Doxygen<br/>→ .uf2 + docs"]
-    gl -. "MR !11" .-> ontarget["<b>test-on-target</b> (being added, MR !11)<br/>self-hosted runner pico-board,<br/>laptop with Pico W + J-Link,<br/>runs only if PICO_RUNNER=1<br/>CTest + JRun, Unity tests"]
-    gl --> webtest["<b>web tests</b> (planned, #41)<br/>pytest + Playwright"]
+    gl --> ontarget["<b>test-on-target</b><br/>self-hosted runner pico-board,<br/>laptop with Pico W + J-Link,<br/>runs only if PICO_RUNNER=1<br/>CTest + JRun, Unity tests"]
+    gl -. "MR !21" .-> webtest["<b>web-test</b> (being added, MR !21, #41)<br/>pytest + Playwright, JUnit report"]
     gl -. planned .-> agent["<b>CI agent</b> (#42)<br/>chooses the suites, school LLM"]
     build --> release["<b>deploy / pages</b> (tags)<br/>package registry, release, GitLab Pages"]
 ```
@@ -286,7 +286,7 @@ flowchart LR
 | Frontend | HTML + JavaScript, Chart.js 4 |
 | LLM | school LiteLLM (`qwen3.8:27b`), OpenAI-compatible chat completions with tools; Ollama `qwen3.5:9b` offline |
 | Web tests | pytest, Playwright (headless Chromium), fakes for LLM and MCP tools |
-| Containers / CI | Docker (build image today), Docker Compose (planned, #40), GitLab CI (Docker-in-Docker runner; self-hosted runner for the board, MR !11), GitLab Pages, Package Registry |
+| Containers / CI | Docker (build image today), Docker Compose (planned, #40), GitLab CI (Docker-in-Docker runner; self-hosted runner `pico-board` for the on-target tests), GitLab Pages, Package Registry |
 
 ## 8. Kruchten 4+1 used as a checklist
 
