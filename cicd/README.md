@@ -14,13 +14,14 @@ The GitLab pipeline builds the firmware (`.uf2`) and the Doxygen documentation i
 
 | Event | `build` | `test-on-target` | `deploy` | `pages` |
 |---|---|---|---|---|
-| Push to a branch that changes files in `firmware/` | yes | yes* | no | no |
+| Push to `main` that changes files in `firmware/` | yes | yes* | no | no |
+| Push to another branch whose `firmware/` differs from `main` | yes | yes* | no | no |
 | Manual start in GitLab (*Run pipeline*) | yes | yes* | no | no |
 | Tag `vX.Y.Z` (e.g. `v0.2.1`) | yes | yes* | yes | yes |
 
 \* only when the CI/CD variable `PICO_RUNNER` is `1` (the laptop with the board is online, see below).
 
-The `changes` rule only looks at the current push. A push without changes in `firmware/` does not start a pipeline; start it manually in that case.
+On `main` the `changes` rule only looks at the current push. On any other branch it compares the branch with `main` (`compare_to: refs/heads/main`), so a new branch that only changes docs does not start the firmware jobs (before, the first push of every new branch counted as "changed"). A push without changes in `firmware/` does not start a pipeline; start it manually in that case.
 
 ## Jobs
 
