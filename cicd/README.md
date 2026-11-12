@@ -1,6 +1,6 @@
 # CI/CD Pipeline
 
-The GitLab pipeline builds the firmware (`.uf2`) and the Doxygen documentation inside a Docker image. On a release tag it also publishes both.
+The GitLab pipeline builds the firmware (`.uf2`) and the Doxygen documentation inside a Docker image, and runs the web tests when files in `web/` change. On a release tag it also publishes the firmware and documentation.
 
 ## Files
 
@@ -12,20 +12,23 @@ The GitLab pipeline builds the firmware (`.uf2`) and the Doxygen documentation i
 
 ## When does it run?
 
-| Event | `build` | `test-on-target` | `deploy` | `pages` |
-|---|---|---|---|---|
-| Push to `main` that changes files in `firmware/` | yes | yes* | no | no |
-| Push to another branch whose `firmware/` differs from `main` | yes | yes* | no | no |
-| Manual start in GitLab (*Run pipeline*) | yes | yes* | no | no |
-| Tag `vX.Y.Z` (e.g. `v0.2.1`) | yes | yes* | yes | yes |
+| Event | `build` | `test-on-target` | `web-test` | `deploy` | `pages` |
+|---|---|---|---|---|---|
+| Push to `main` that changes files in `firmware/` | yes | yes* | no | no | no |
+| Push to `main` that changes files in `web/` | no | no | yes | no | no |
+| Push to another branch whose `firmware/` differs from `main` | yes | yes* | no | no | no |
+| Push to another branch whose `web/` differs from `main` | no | no | yes | no | no |
+| Manual start in GitLab (*Run pipeline*) | yes | yes* | yes | no | no |
+| Tag `vX.Y.Z` (e.g. `v0.2.1`) | yes | yes* | yes | yes | yes |
 
 \* only when the CI/CD variable `PICO_RUNNER` is `1` (the laptop with the board is online, see below).
 
-On `main` the `changes` rule only looks at the current push. On any other branch it compares the branch with `main` (`compare_to: refs/heads/main`), so a new branch that only changes docs does not start the firmware jobs (before, the first push of every new branch counted as "changed"). A push without changes in `firmware/` does not start a pipeline; start it manually in that case.
+`web-test` does not need the Pico runner. On `main` the `changes` rules only look at the current push. On any other branch they compare the branch with `main` (`compare_to: refs/heads/main`), so a new branch that only changes docs starts neither the firmware jobs nor `web-test` (before, the first push of every new branch counted as "changed"). A push without changes in `firmware/` or `web/` does not start a pipeline; start it manually in that case.
 
 ## Jobs
 
 - **build**: builds the image from `cicd/Dockerfile` (build context = repository root), creates a container and copies out `<APP_NAME>.uf2` and the Doxygen HTML (`doxygen-html/`). Both are kept as artifacts for one week.
+- **web-test**: installs the web application and test dependencies, installs headless Chromium, and runs the unit, integration and end-to-end tests in `web/tests/`. It runs when `web/**/*` changes (on branches other than `main`: compared with `main`), on a manual start and on a tag.
 - **deploy** (tags only): uploads the `.uf2` to the Package Registry and creates a GitLab Release with `CHANGELOG.md` as description and the `.uf2` as download link.
 - **pages** (tags only): publishes the Doxygen documentation on GitLab Pages.
 - **test-on-target**: runs the Unity tests (`Led`, `Sensor`, `DNS`) on the real Pico W with CTest + JRun, on the self-hosted runner `pico-board`. The CTest logs (`firmware/build/Test/Testing/`) are kept as artifacts.
@@ -71,7 +74,7 @@ When the laptop or the kit is not available, set `PICO_RUNNER` to `0` (or stop t
 
 ## Requirements
 
-- Runner with Docker-in-Docker (privileged).
+- Runner with Docker-in-Docker (privileged) for the firmware build, and a runner that can run the Python web-test image.
 - For `test-on-target` only: the self-hosted runner `pico-board` and `PICO_RUNNER` = `1` (see above).
 - GitLab Pages enabled.
 - Non-empty `CHANGELOG.md` in the repository root.

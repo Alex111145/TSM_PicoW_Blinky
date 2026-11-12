@@ -88,6 +88,36 @@ test-on-target:
     expire_in: 1 week
 
 
+# Web tests (unit, integration and end-to-end with headless Chromium).
+web-test:
+  stage: test
+  image: python:3.12-slim
+  needs: []
+  before_script:
+    - apt-get update && apt-get install -y libatomic1
+  script:
+    - cd web
+    - pip install -r requirements-test.txt
+    - python -m playwright install --with-deps chromium
+    - pytest tests/ -v --junitxml=web-report.xml
+  artifacts:
+    when: always
+    reports:
+      junit: web/web-report.xml
+  rules:
+    # same rules as the build job, for web/ (on branches: compare with main)
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes:
+        - web/**/*
+    - if: '$CI_COMMIT_BRANCH'
+      changes:
+        paths:
+          - web/**/*
+        compare_to: 'refs/heads/main'
+
+
 # Deploy only when a tag like v1.2.3 is pushed
 deploy:
   stage: deploy
