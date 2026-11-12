@@ -21,12 +21,20 @@ build:
     # defining when this job runs:
     # - on manual start in gitlab
     # - when any tag is committed
-    # - when a commit is pushed, but only if at least one file in /firmware changed
+    # - on main: when the push changes at least one file in /firmware
+    # - on any other branch: when the branch changes a file in /firmware compared to main.
+    #   Without compare_to the first push of a new branch always counts as "changed",
+    #   so even a branch with only docs started the firmware jobs.
     - if: '$CI_PIPELINE_SOURCE == "web"' #
     - if: '$CI_COMMIT_TAG'
-    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       changes:
         - firmware/**/*
+    - if: '$CI_COMMIT_BRANCH'
+      changes:
+        paths:
+          - firmware/**/*
+        compare_to: 'refs/heads/main'
   script:
     # Dockerfile lives in /cicd, but the build context is the repo root
     # the docker is build, a container created and the .uf2 (Release) and the doxygen html are copied.
@@ -58,9 +66,15 @@ test-on-target:
       when: never
     - if: '$CI_PIPELINE_SOURCE == "web"'
     - if: '$CI_COMMIT_TAG'
-    - if: '$CI_COMMIT_BRANCH'
+    # same branch rules as the build job (compare with main outside main)
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       changes:
         - firmware/**/*
+    - if: '$CI_COMMIT_BRANCH'
+      changes:
+        paths:
+          - firmware/**/*
+        compare_to: 'refs/heads/main'
   script:
     # same commands as in firmware/src/tests/README.md; JRun reports the Unity result to CTest
     - cd firmware
