@@ -18,14 +18,14 @@ The link is a Cloudflare quick tunnel from Alessio's laptop: it works only while
 
 ## Deadlines
 
-Internal goal: **everything on `main` on 10 December 2026**. Official deadline (early option): **16 December 2026, 23:59**, with an email to both professors. Dates are also set on the GitLab milestones and issues.
+**Our final submission: 5 December 2026**, with an email to both professors. Everything is on `main` by **2 December 2026**; final check and tag on 3–4 December. (Official deadline, early option: 16 December 2026, 23:59; we hand in earlier.) Dates are also set on the GitLab milestones and issues.
 
 | Milestone | Due | Content |
 |---|---|---|
 | `v0.1-mvp` | 2 Oct 2026 (done) | embedded MVP (sensor + WiFi + MQTT + minimal data link) |
 | `v0.2-web` | 6 Nov 2026 (done) | web app with chart + LLM recommendation over MCP on real data |
 | `v0.3-design` | **23 Nov 2026** | LLM use cases, design specification draft + feedback of the professor, poker planning |
-| `v1.0-submission` | **10 Dec 2026** | Docker Compose, web and embedded tests, CI/CD web and embedded, CI agent, final design, tag `v1.0.0` |
+| `v1.0-submission` | **5 Dec 2026** | Docker Compose, web and embedded tests, CI/CD web and embedded, CI agent, final design, tag `v1.0.0` |
 
 | Who | What | Due |
 |---|---|---|
@@ -34,14 +34,14 @@ Internal goal: **everything on `main` on 10 December 2026**. Official deadline (
 | Person 3 | review of the design, sections 5, 6 + LLM-use-cases.md (#38) | 16 Nov |
 | Person 3 | `poker_planning_retro.md` (#39) | 20 Nov |
 | Alessio | design corrections + request for feedback to the professor | 20 Nov |
-| Person 3 | Docker Compose (#40, with #15 and #31) and e2e job (#41 task 2) | 30 Nov |
-| Person 2 | web tests in the CI pipeline (#41, #19) | 30 Nov |
+| Person 3 | Docker Compose (#40, with #15 and #31) | 30 Nov |
+| Person 2 | web tests in the CI pipeline, including the e2e test (#41, #19) | 30 Nov |
 | Alessio | broker in Docker + test with the board (#40 tasks 3, 5); tests on the board (#17, #21, #23) | 30 Nov |
-| Person 2 | CI agent (#42, #32) and README (#22) | 7 Dec |
-| Alessio | final version of the design | 7 Dec |
-| Person 3 | web tests: test types and test doubles after the lesson of 8 Dec (#18) | 10 Dec |
-| Everyone | conventional commits with `Refs #NN`, board up to date (#36) | 10 Dec |
-| Alessio | final check, tag `v1.0.0`, email to the professors | 10–16 Dec |
+| Person 2 | CI agent (#42, #32) and README (#22) | 2 Dec |
+| Alessio | final version of the design | 2 Dec |
+| Person 3 | web tests: test types and test doubles of the course (#18; the lesson of 8 Dec comes after our submission, use the slides) | 2 Dec |
+| Everyone | conventional commits with `Refs #NN`, board up to date (#36) | 5 Dec |
+| Alessio | final check and tag `v1.0.0` (3–4 Dec), email to the professors (5 Dec) | 3–5 Dec |
 
 ## Structure
 
