@@ -49,6 +49,7 @@ td { border-bottom: 1px solid #dde2ea; padding: 3px 5px; vertical-align: top; }
 <li><b>LLM:</b> default is the school LLM (LiteLLM, model <code>qwen3.8:27b</code>, OpenAI-compatible); Ollama (<code>qwen3.5:9b</code>) is only the offline alternative.</li>
 <li><b>Test run 2026-11-09</b> (fresh clone of <code>main</code> at <code>90f9cf6</code>): on-target CTest + J-Run Led 2/2, Sensor 1/1, DNS 1/1 (3/3 passed, 14.2 s); host Unity <code>HostTest</code> 4/4; web pytest 5/5 (3 unit, 1 integration, 1 e2e). <b>#17 T13b closed</b> with the results as a comment. <b>#18 T14</b>: label <code>blocked</code> removed, moved to Doing, still open for Person 3 (missing: tests in CI #41, test types after the lesson of 8 Dec). The J-Link "Terms of use" dialog must be accepted once a day, otherwise every on-target test times out (relevant for T17).</li>
 </ul></div>
+<div class="box"><b>T17 on-target tests in CI, 2026-11-10:</b> GitLab Runner 19.5 registered on the project as <code>pico-board</code> (tagged jobs only, shell executor, Windows PC with the kit, short <code>builds_dir</code> for the 260-character path limit, started with <code>gitlab-runner run</code> in the user session so that <code>PATH</code>, <code>PICO_SDK_PATH</code> and the J-Link dialog work). Project variable <code>PICO_RUNNER</code> = <code>1</code>. Pipeline 295552 on <code>main</code>: <code>test-on-target</code> passed, Led/Sensor/DNS 3/3 on the Pico W. <b>#21 closed</b> with the link; issue description updated (Windows runner, no Docker for this job); reply on MR !11 (review condition "verify on the physical runner" met). Set <code>PICO_RUNNER</code> to <code>0</code> when the PC with the kit is off.</div>
 <h2>Part 0 — Status at a glance</h2>
 <table>
 <tr><th style="width:21%">Phase</th><th style="width:12%">Status</th><th>Done</th><th style="width:30%">Missing</th></tr>
@@ -63,7 +64,7 @@ td { border-bottom: 1px solid #dde2ea; padding: 3px 5px; vertical-align: top; }
 <tr><td>9 Docker</td><td><span class="b todo">TO DO</span></td><td>—</td><td>Dockerfile, docker-compose (web + Mosquitto).</td></tr>
 <tr><td>10 Tests</td><td><span class="b todo">TO DO</span></td><td>Ready to start: the course project already contains Unity/CTest (<code>src/tests</code>, preset <code>Test</code>, tests run on the board through J-Link).</td><td>~4 embedded tests, ~4 web tests.</td></tr>
 <tr><td>11 CI/CD</td><td><span class="b todo">TO DO</span></td><td>Templates available: <code>.gitlab/.gitlab-ci*.yml</code> in the course project <code>TSM_PicoW_Blinky</code> (build/test/deploy with Docker).</td><td>Web pipeline (3 pts), embedded pipeline (3 pts).</td></tr>
-<tr><td>12 Software Evolution</td><td><span class="b wait">WAITING</span></td><td>—</td><td>Labs not released yet.</td></tr>
+<tr><td>12 Software Evolution</td><td><span class="b done">DONE</span></td><td>—</td><td>Self-hosted runner <code>pico-board</code> online, <code>test-on-target</code> green on the board (pipeline 295552, 10 Nov).</td></tr>
 </table>
 
 <h3>Who does what</h3>
@@ -208,7 +209,7 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 </ol>
 <p>Use <code>rules: changes:</code> so the web pipeline runs only when <code>web/</code> changes and the embedded one only when <code>firmware/</code> changes.</p>
 
-<h3>Phase 12 — Software Evolution (embedded CI/CD details) <span class="b wait">WAITING FOR COURSE</span></h3>
+<h3>Phase 12 — Software Evolution (embedded CI/CD details) <span class="b done">DONE</span></h3>
 <ol>
 <li>Read the "Software Evolution" labs when available — exact instructions for embedded CI/CD (self-hosted runner setup).</li>
 <li>Align Phase 11 embedded work with those instructions.</li>
@@ -258,7 +259,7 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <li><span class="b todo">TO DO</span> Phase 9: Dockerfile + docker-compose (web app + Mosquitto) → now Person 3 (T12).</li>
 <li><span class="b todo">TO DO</span> Phase 10 (web): test framework setup (pytest), test stage in CI → now Person 3 (T14) and Person 2 (T15, web pipeline).</li>
 <li><span class="b todo">TO DO</span> Phase 11: <code>.gitlab-ci.yml</code> for web (build/test/deploy) → now Person 2 (T15); embedded build/deliver done by Person 4 (T16); embedded test on target → now Alessio (T17).</li>
-<li><span class="b wait">WAITING</span> Phase 12: align the embedded pipeline with Software Evolution (self-hosted runner) → now Alessio (T17).</li>
+<li><span class="b done">DONE</span> Phase 12: embedded pipeline aligned with Software Evolution (self-hosted runner <code>pico-board</code>, on-target tests green on 10 Nov) → Alessio (T17, #21 closed).</li>
 </ol>
 
 <h2>Part 3 — Repo &amp; branch structure (branch-per-milestone)</h2>
@@ -321,7 +322,7 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <tr><td><code>web-mvp</code></td><td>5 (broker), 7</td><td>Person 3 (lead)</td><td>chart + LLM recommendation on real data</td><td><code>v0.2-web</code></td><td><span class="b part">PARTIAL</span></td></tr>
 <tr><td><code>docs-design</code></td><td>8</td><td>Person 2</td><td>diagram v1 ready</td><td>—</td><td><span class="b todo">TO DO</span></td></tr>
 <tr><td><code>tests-cicd</code></td><td>9, 10, 11</td><td>Person 4 until 9 Nov (now Person 3, Person 2, Alessio as above), Person 2 (embedded tests), Person 3 (web tests)</td><td>web + embedded pipelines green</td><td>prep <code>v1.0</code></td><td><span class="b todo">TO DO</span></td></tr>
-<tr><td><code>main</code> (direct MR)</td><td>12</td><td>Alessio (was Person 4)</td><td>after Software Evolution labs</td><td><code>v1.0-submission</code></td><td><span class="b wait">WAITING</span></td></tr>
+<tr><td><code>main</code> (direct MR)</td><td>12</td><td>Alessio (was Person 4)</td><td>after Software Evolution labs</td><td><code>v1.0-submission</code></td><td><span class="b done">DONE</span></td></tr>
 </table>
 
 <h3>Workflow on milestone branches</h3>
@@ -375,7 +376,7 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <tr><td colspan="9" style="background:#eef1f6;font-weight:700;padding-top:5px"><span class="b wait">WAITING</span> — blocked by a course or by another ticket</td></tr>
 <tr><td>11b</td><td><i>new:</i> Final design (C4 + deployment + sequence) after feedback</td><td>8</td><td>docs-design</td><td>Person 2</td><td>design</td><td>medium</td><td style="white-space:nowrap"><b>7 Dec</b> (draft + feedback by 23 Nov)</td><td><span class="b wait">WAITING</span></td></tr>
 <tr><td>14</td><td>Web tests (pytest, ~4 tests of the required types)</td><td>10</td><td>tests-cicd</td><td>Person 3 (was Person 4 + Person 3)</td><td>test</td><td>medium</td><td style="white-space:nowrap"><b>10 Dec</b></td><td><span class="b wait">WAITING</span></td></tr>
-<tr><td>17</td><td>Align embedded pipeline to Software Evolution / on-target tests in CI</td><td>12</td><td>main (quick MR)</td><td>Alessio (was Person 4)</td><td>ci-cd</td><td style="color:#5b6475">low</td><td style="white-space:nowrap"><b>27 Nov</b></td><td><span class="b wait">WAITING</span></td></tr>
+<tr><td>17</td><td>Align embedded pipeline to Software Evolution / on-target tests in CI</td><td>12</td><td>main (quick MR)</td><td>Alessio (was Person 4)</td><td>ci-cd</td><td style="color:#5b6475">low</td><td style="white-space:nowrap"><b>27 Nov</b></td><td><span class="b done">DONE 10 Nov</span></td></tr>
 <tr><td colspan="9" style="background:#eef1f6;font-weight:700;padding-top:5px"><span class="b done">DONE</span> — push to GitLab, then move to In Review</td></tr>
 <tr><td>2</td><td>Build/flash course base project</td><td>2</td><td>embedded-mvp</td><td>Person 1</td><td>embedded</td><td><b style="color:#991b1b">high</b></td><td style="white-space:nowrap"><b>2 Oct</b></td><td><span class="b done">DONE</span></td></tr>
 <tr><td>3</td><td>SHT3x driver + I2C read verification</td><td>3</td><td>embedded-mvp</td><td>Person 1</td><td>embedded</td><td><b style="color:#991b1b">high</b></td><td style="white-space:nowrap"><b>2 Oct</b></td><td><span class="b done">DONE</span></td></tr>
@@ -410,7 +411,7 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <tr><td>~4 web tests of the types given in the course</td><td>Phase 10, ticket 14</td><td><span class="b wait">WAITING</span></td></tr>
 <tr><td>Web CI/CD pipeline (up to 3 pts)</td><td>Phase 11, ticket 15</td><td><span class="b todo">TO DO</span></td></tr>
 <tr><td>Embedded CI/CD: build, deliver, test (up to 3 pts)</td><td>Phase 11, ticket 16</td><td><span class="b todo">TO DO</span></td></tr>
-<tr><td>Embedded details from the "Software Evolution" labs</td><td>Phase 12, ticket 17</td><td><span class="b wait">WAITING</span></td></tr>
+<tr><td>Embedded details from the "Software Evolution" labs</td><td>Phase 12, ticket 17</td><td><span class="b done">DONE</span></td></tr>
 </table>
 <div class="box ok"><b>Conclusion:</b> after the additions of this version, every requirement of the course text has a phase, an owner and a ticket. The plan is fine as the group's reference for the GitLab repository.</div>
 
@@ -479,7 +480,7 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <li>☐ <b>high</b> — ticket 15 (now Person 2): web pipeline, stages build (Docker image) / test (pytest) / deploy.</li>
 <li>☐ <b>medium</b> — ticket 12 (now Person 3): <code>Dockerfile</code> for the web app + <code>docker-compose.yml</code> with Mosquitto (reuse <code>broker/mosquitto.conf</code>; password file mounted, not copied into the image). Inside the container the broker is <code>mosquitto</code>, not <code>localhost</code>.</li>
 <li>☐ <b>medium</b> — ticket 14 (now Person 3): pytest setup + CI stage; first test ideas: <code>/misure</code> returns a list ≤ 100, JSON fields present, 404 on unknown path, MQTT message → value in <code>/misure</code>.</li>
-<li>☐ <b>low</b> — ticket 17 (now Alessio): align the embedded pipeline with the Software Evolution labs (self-hosted runner connected to the board).</li>
+<li>☑ <b>low</b> — ticket 17 (Alessio, done 10 Nov): align the embedded pipeline with the Software Evolution labs (self-hosted runner connected to the board).</li>
 </ol>
 
 <h2 class="pb">Part 8 — How to use the mini frontend (ticket 6b)</h2>
@@ -616,7 +617,7 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <tr><td>3 (Person 3)</td><td>T12 Docker + compose (was Person 4); T24 Docker MCP as stdio subprocess</td><td>30 Nov</td><td>after T8 (env variables)</td></tr>
 <tr><td>2 (Person 2)</td><td>T15 web pipeline (was Person 4); T25 CI agent</td><td>30 Nov (T25: 7 Dec)</td><td>needs the Docker image</td></tr>
 <tr><td>3 (Person 3)</td><td>T14 web tests (was Person 3 + 4); e2e Playwright job <span class="b part">PARTIAL</span> (5/5 pass locally; CI job missing)</td><td>10 Dec</td><td>after the test course; runs in T15</td></tr>
-<tr><td>1 (Alessio)</td><td>T17 Software Evolution alignment / on-target tests in CI (was Person 4)</td><td>27 Nov</td><td>after the labs are released</td></tr>
+<tr><td>1 (Alessio)</td><td>T17 Software Evolution alignment / on-target tests in CI (was Person 4)</td><td>27 Nov</td><td>done 10 Nov (pipeline 295552)</td></tr>
 <tr><td>2 (Person 2) + everyone</td><td>T18 README (everyone keeps their part current)</td><td>7 Dec</td><td>updated along the way, final check</td></tr>
 </table>
 <div class="box">10–16 Dec: buffer for fixes, full demo run, tag <code>v1.0-submission</code>; official submission 16 Dec 2026 23:59. If a course date moves (feedback session, Software Evolution labs), move only the tickets that depend on it.</div>
