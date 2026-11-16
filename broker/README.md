@@ -8,24 +8,27 @@ The password file `passwd` and `broker_credentials.env` are never committed (see
 
 | File | Content |
 |---|---|
-| `mosquitto.conf` | listener 1883 on all interfaces, `allow_anonymous false`, password file, log to stdout |
+| `mosquitto.conf` | listener 1883 on all interfaces, `allow_anonymous false`, password file, log to stdout (Windows path of the password file) |
+| `docker/mosquitto.conf` | same settings for docker-compose, Linux path `/mosquitto/config/passwd` |
 | `broker_credentials.env.example` | template for `MQTT_USER=` / `MQTT_PASS=` (copy to `broker_credentials.env`) |
 | `firewall_hardening.ps1` | Windows: allow port 1883 only from the local subnet |
 | `mqtt_monitor.ps1` | Windows: show all messages live (`mosquitto_sub` with the credentials file) |
 
 ## Run with Docker
 
-`mosquitto.conf` points to `C:\Program Files\mosquitto\passwd` (Windows install). In a container the password file is `/mosquitto/config/passwd`, so change that line (or mount a copy of the config with the Linux path). Tested with `eclipse-mosquitto:2`:
+`docker-compose.yml` in the repository root starts the broker together with the web app (see `web/README.md`, section "Run with Docker"). The broker uses `docker/mosquitto.conf`: the same settings as `mosquitto.conf`, only the password file has the Linux path `/mosquitto/config/passwd`.
+
+Create the password file **once, before** the first `docker compose up` (from the repository root; user `pico`, the password is asked; `-b pico PASS` instead of `pico` for scripts):
 
 ```
-# 1. create the password file (user "pico", password asked; -b user pass for scripts)
-docker run --rm -it -v "$PWD/broker:/mosquitto/config" eclipse-mosquitto:2 mosquitto_passwd -c /mosquitto/config/passwd pico
-
-# 2. start the broker
-docker run -d --name mosquitto -p 1883:1883 -v "$PWD/broker:/mosquitto/config" eclipse-mosquitto:2
+docker run --rm -it -v "$PWD/broker/docker:/mosquitto/config" eclipse-mosquitto:2 mosquitto_passwd -c /mosquitto/config/passwd pico
 ```
 
-Mosquitto 2.1 warns that `passwd` must belong to the `mosquitto` user with mode `0700` ("future versions will refuse to load this file"); set owner and mode when building the compose setup (T12).
+Without this step Docker creates an empty folder `broker/docker/passwd` and the broker does not start (delete the folder and run the command). The same user and password go into `.env` (`MQTT_USER`, `MQTT_PASS`) for the web app and into the Pico (`mqttclient set ...`, see below). `broker/docker/passwd` is never committed (`broker/.gitignore`).
+
+Tested on 16 Nov 2026 with `eclipse-mosquitto:2` (2.1.2) and `docker compose up --build`: the broker starts, the web app connects (`"mqtt": true` in `/api/history`), readings published with user and password arrive in `/misure`, anonymous clients get "not authorised", and the readings survive a restart of `web`. Without the password file the broker restarts in a loop with `Error: /mosquitto/config/passwd is not a file`.
+
+Broker alone, without the web app: `docker compose up mosquitto`.
 
 ## Run on Windows
 

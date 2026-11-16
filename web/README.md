@@ -26,7 +26,7 @@ Open http://localhost:8080 (API docs: http://localhost:8080/docs). A broker must
 
 `docker-compose.yml` in the repository root starts the broker and the web app. The MCP server runs inside the web container (subprocess, no port), so it needs no service of its own.
 
-1. Copy `.env.example` to `.env` (repository root) and fill in `LLM_API_KEY`, `MQTT_USER` and `MQTT_PASS` (a user of the broker's password file). `MQTT_HOST` is set by docker-compose.
+1. Copy `.env.example` to `.env` (repository root) and fill in `LLM_API_KEY`, `MQTT_USER` and `MQTT_PASS` (a user of the broker's password file `broker/docker/passwd`; create it once before the first start, see `broker/README.md`, section "Run with Docker"). `MQTT_HOST` is set by docker-compose.
 2. Start:
    ```
    docker compose up --build
