@@ -57,7 +57,7 @@ The link is a Cloudflare quick tunnel from Alessio's laptop: it works only while
 | `docs/` | MCP diagram (`docs/mcp/`), design v1, master plan | Alessio, Person 2 |
 | `tools/` | Pico shell, flash and GitLab setup scripts | Alessio |
 | `cicd/`, `.gitlab-ci.yml` | firmware CI/CD (Person 4, until 9 Nov), on-target tests (Alessio), web jobs and CI agent (Person 2) | Person 2 |
-| `docker-compose.yml`, `web/Dockerfile` | Docker (planned, #40) | Person 3 |
+| `docker-compose.yml`, `web/Dockerfile` | Docker Compose (#40), tested with the real board on 16 Nov 2026 | Person 3 |
 
 Branches are merged into `main` through merge requests (merge commit, no squash).
 
