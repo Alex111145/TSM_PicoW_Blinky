@@ -22,6 +22,24 @@ python web/server.py            # or: cd web && uvicorn app.main:app --host 0.0.
 
 Open http://localhost:8080 (API docs: http://localhost:8080/docs). A broker must be running (see `broker/README.md`); without it the server still starts, the broker pill stays red and it keeps retrying every 1–10 s. The server starts the MCP server itself, nothing else to run.
 
+## Run with Docker
+
+`docker-compose.yml` in the repository root starts the broker and the web app. The MCP server runs inside the web container (subprocess, no port), so it needs no service of its own.
+
+1. Copy `.env.example` to `.env` (repository root) and fill in `LLM_API_KEY`, `MQTT_USER` and `MQTT_PASS` (a user of the broker's password file). `MQTT_HOST` is set by docker-compose.
+2. Start:
+   ```
+   docker compose up --build
+   ```
+3. Open http://localhost:8080. The Pico uses the IP of this PC as broker, port 1883.
+
+| Service | Image | Published port | Data |
+|---|---|---|---|
+| `mosquitto` | `eclipse-mosquitto:2` | 1883 (for the Pico) | config and password file mounted from `broker/docker/` (see `broker/README.md`) |
+| `web` | built from `web/Dockerfile` (`python:3.12-slim`, runs as an unprivileged user) | 8080 (dashboard) | `history.json` in the volume `web-data` (`STATE_FILE=/data/history.json`) |
+
+`docker compose down` stops everything; the readings stay in the volume (`docker compose down -v` deletes them). No secret is in the image or in git: `.env` is read when the container starts.
+
 ## Configuration
 
 Environment variables (see `.env.example`). Without them, the values are read from `.env` in the repo root, then from `broker/broker_credentials.env`. Empty values count as not set.
