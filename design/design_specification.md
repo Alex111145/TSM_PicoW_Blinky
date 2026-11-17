@@ -136,6 +136,7 @@ flowchart TB
     cfg -.-> api
     cfg -.-> sub
     cfg -.-> rec
+    cfg -.-> tools
 ```
 
 | Component | Responsibility | Tests today |
