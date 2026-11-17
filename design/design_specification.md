@@ -116,9 +116,9 @@ flowchart TB
     subgraph backend["Web backend [Container: Python, FastAPI]"]
         direction TB
         api["<b>HTTP API</b><br/>[Component: main.py, create_app]<br/>/, /misure, /api/history, /raccomandazione"]
-        sub["<b>MQTT subscriber</b><br/>[Component: mqtt_client.py]<br/>parses JSON, pairs T + RH"]
-        store["<b>Store</b><br/>[Component: store.py]<br/>last 100 readings, 48 h history,<br/>saver + aggregator threads"]
-        rec["<b>Recommender</b><br/>[Component: llm.py]<br/>tool loop, cache 60 s,<br/>rule-based fallback"]
+        sub["<b>MQTT subscriber</b><br/>[Component: mqtt_client.py]<br/>parses the JSON payload"]
+        store["<b>Store</b><br/>[Component: store.py]<br/>pairs T + RH, last 100 readings,<br/>48 h history, saver + aggregator threads"]
+        rec["<b>Recommender</b><br/>[Component: llm.py]<br/>tool loop, cache 5 min<br/>(60 s with refresh), rule-based fallback"]
         tools["<b>MCP client</b><br/>[Component: mcp_client.py, McpTools]<br/>Adapter MCP ↔ OpenAI tools"]
         cfg["<b>Settings</b><br/>[Component: config.py]<br/>env variables, .env"]
     end
@@ -141,8 +141,8 @@ flowchart TB
 | Component | Responsibility | Tests today |
 |---|---|---|
 | HTTP API | routes, JSON responses, serves the page; built by the factory `create_app` with real or fake parts | end-to-end, `test_e2e_recommendation.py` (Playwright, `connect=False`: no broker, no MCP, no file) |
-| MQTT subscriber | observer callbacks of paho, parses the payload, pairs temperature and humidity | none yet (#18) |
-| Store | bounded buffers (invariant: max 100 readings), aggregation every 10 min, persistence | none yet (#18) |
+| MQTT subscriber | observer callbacks of paho, parses the payload, hands the values to the Store | none yet (#18) |
+| Store | pairs temperature and humidity into one reading, bounded buffers (invariant: max 100 readings), aggregation every 10 min, persistence | none yet (#18) |
 | Recommender | orchestrator: runs the tool loop (max 5 LLM calls), caches the answer, always returns a text (`llm`, `rules`, `none`) | unit, `test_unit_tool_loop.py` (fake LLM, fake tools) |
 | MCP client | starts the MCP server, converts schemas and results (Adapter) | integration, `test_integration_mcp.py` (real MCP server) |
 | Settings | reads the configuration once; no secret in the code or the image | none yet |
@@ -157,7 +157,7 @@ flowchart TB
 
     subgraph fw["Firmware [Container: C, FreeRTOS, McuLib, Pico W]"]
         direction TB
-        sensor["<b>Sensor</b><br/>[Component: sensor.c, task 1 s]<br/>reads SHT31, checks CRC"]
+        sensor["<b>Sensor</b><br/>[Component: sensor.c, task 1 s]<br/>reads SHT31 (McuSHT31 driver checks CRC)"]
         mqtt["<b>MQTT publisher</b><br/>[Component: application.c, mqtt_sensor.c]<br/>JSON every 10 s, reconnect"]
         wifi["<b>WiFi</b><br/>[Component: McuLib, CYW43, lwIP]<br/>connects, reconnects"]
         wdt["<b>Watchdog</b><br/>[Component: application.c]<br/>reset if no publish for 180 s"]
