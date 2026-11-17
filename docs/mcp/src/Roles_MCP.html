@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Roles MCP</title>
+<style>
+@page { size: A4 landscape; margin: 14mm 13mm; }
+body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: #111; background: #fff; margin: 0; }
+h1 { font-size: 15pt; margin: 0 0 4px; }
+p.sub { font-size: 8.5pt; margin: 0 0 12px; color: #333; }
+table { border-collapse: collapse; width: 100%; font-size: 8pt; line-height: 1.45; }
+th, td { border: 1px solid #ddd; padding: 7px 8px; text-align: left; vertical-align: top; }
+th { background: #f3f3f5; }
+td:first-child { font-weight: 700; width: 19%; } td:nth-child(2) { width: 52%; }
+code { font-size: 7.5pt; background: #f4f4f6; padding: 0 2px; }
+</style></head><body>
+<h1>Roles</h1>
+<p class="sub">Only the backend opens connections; the LLM and the MCP server each answer one kind of request.</p>
+<table>
+<tr><th>Component</th><th>Does</th><th>Does not</th></tr>
+<tr><td>LLM (school LiteLLM, HTTPS)</td><td>Reads the prompt and the tool definitions, then returns either a tool call (tool name + JSON arguments) or the final answer. Can ask for several tools, one after another or in parallel. Runs outside our network; Ollama on the laptop only for offline tests.</td><td>Contact the MCP server, run code or read data by itself.</td></tr>
+<tr><td>Orchestrator (in the backend)</td><td>Runs the tool loop: sends prompt + tool definitions, executes each requested tool through the MCP client, sends the result back, stops at the final answer or at the iteration limit.</td><td>Decide which tool to use; that choice comes from the LLM.</td></tr>
+<tr><td>MCP client (in the backend)</td><td>Connects to the MCP server, asks for the tool list (<code>tools/list</code>) and runs tools (<code>tools/call</code>).</td><td>Expose anything to the outside.</td></tr>
+<tr><td>MCP server</td><td>Publishes its tools with names, descriptions and argument schemas; executes a tool when called and returns the result. Speaks JSON-RPC 2.0, over stdio (local process) or HTTP.</td><td>Need a public address in our setup.</td></tr>
+</table>
+</body></html>
