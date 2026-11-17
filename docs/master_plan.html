@@ -177,7 +177,7 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 </ol>
 
 <h3>Phase 9 — Dockerization <span class="b done">DONE</span></h3>
-<div class="box">Owner now Person 3 (T12, #15; user story #40, 30 Nov; Alessio did the broker in compose and the test with the board, passed on 16 Nov 2026). The MCP server stays a stdio subprocess of the web container: no separate mcp-server container (T24, #31, Person 3).</div>
+<div class="box">Owner now Person 3 (T12, #15; user story #40, 30 Nov; Alessio did the broker in compose and the test with the board, passed on 16 Nov 2026; on 17 Nov the broker container copies the mounted password file to <code>/mosquitto/data/passwd</code> with owner <code>mosquitto</code> and mode 0700 at start, so Mosquitto no longer warns about its permissions). The MCP server stays a stdio subprocess of the web container: no separate mcp-server container (T24, #31, Person 3).</div>
 <ol>
 <li><code>Dockerfile</code> for the web app (Python base image, deps, expose port, start server).</li>
 <li><code>docker-compose.yml</code> with web app + Mosquitto (mount <code>mosquitto.conf</code> and the password file, publish port 1883 so the Pico can reach it).</li>

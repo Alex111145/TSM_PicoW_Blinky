@@ -7,7 +7,8 @@ services:
     volumes:
       # #40 task 3 (Alessio): config with the Linux path of the password file, mounted, not copied into an image
       - ./broker/docker/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
-      - ./broker/docker/passwd:/mosquitto/config/passwd
+      - ./broker/docker/passwd:/mosquitto/config/passwd:ro
+    command: sh -c "install -m 0700 -o 1883 -g 1883 /mosquitto/config/passwd /mosquitto/data/passwd && exec mosquitto -c /mosquitto/config/mosquitto.conf"
     restart: unless-stopped
 
   web:
