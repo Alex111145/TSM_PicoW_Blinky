@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Corrected diagram MCP</title>
+<style>
+@page { size: A4 landscape; margin: 0; }
+html, body { margin: 0; background: #fff; }
+svg { display: block; width: 297mm; height: 210mm; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.box { fill: #fff; stroke: #c9c6bb; stroke-width: 1.2; }
+.main { fill: #e8f0fb; stroke: #4a86d8; stroke-width: 1.6; }
+.card { fill: #fff; stroke: #e4e4e4; stroke-width: 1; }
+.net { fill: none; stroke: #c9c6bb; stroke-width: 1.1; stroke-dasharray: 5 4; }
+.ln { stroke: #b5b2a6; stroke-width: 1.2; fill: none; marker-end: url(#a); }
+.t { font-size: 10.5px; fill: #333; }
+.b { font-size: 11.5px; font-weight: 700; fill: #111; }
+.l { font-size: 9.5px; fill: #555; }
+.h { font-size: 14px; font-weight: 700; fill: #111; }
+.f { font-size: 8.5px; fill: #333; }
+</style></head><body>
+<svg viewBox="0 0 842 595" xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b5b2a6"/></marker></defs>
+<text x="38" y="52" class="h">Corrected diagram</text>
+<rect x="38" y="65" width="766" height="425" rx="8" class="card"/>
+<text x="62" y="92" class="h">The backend runs the tool loop; the LLM only asks for tools</text>
+
+<rect x="78" y="112" width="234" height="45" rx="6" class="box"/>
+<text x="195" y="139" class="b" text-anchor="middle">Frontend (browser)</text>
+
+<rect x="62" y="212" width="540" height="250" rx="8" class="net"/>
+<text x="592" y="232" class="l" text-anchor="end">docker-compose network (private)</text>
+
+<rect x="78" y="252" width="234" height="70" rx="6" class="main"/>
+<text x="90" y="272" class="b">Backend (FastAPI)</text>
+<text x="90" y="288" class="t">Orchestrator: runs the tool loop</text>
+<text x="90" y="303" class="t">MCP client: tools/list, tools/call</text>
+
+<rect x="78" y="377" width="234" height="60" rx="6" class="box"/>
+<text x="90" y="396" class="b">MCP server</text>
+<text x="90" y="412" class="t">executes tools, returns results</text>
+<text x="90" y="427" class="t">stdio subprocess, no port, not public</text>
+
+<rect x="404" y="377" width="182" height="60" rx="6" class="box"/>
+<text x="416" y="396" class="b">Store (JSON file)</text>
+<text x="416" y="412" class="t">readings from MQTT</text>
+<text x="416" y="427" class="t">history.json</text>
+
+<rect x="634" y="244" width="156" height="86" rx="6" class="box"/>
+<text x="646" y="264" class="b">School LLM (LiteLLM)</text>
+<text x="646" y="280" class="t">outside our network</text>
+<text x="646" y="296" class="t">returns a tool call or</text>
+<text x="646" y="311" class="t">the final answer</text>
+
+<line x1="118" y1="157" x2="118" y2="250" class="ln"/>
+<text x="126" y="196" class="l">GET /raccomandazione</text>
+<line x1="285" y1="252" x2="285" y2="159" class="ln"/>
+<text x="293" y="196" class="l">recommendation text</text>
+
+<line x1="312" y1="274" x2="632" y2="274" class="ln"/>
+<text x="472" y="252" class="l" text-anchor="middle">1 prompt + tool definitions</text>
+<text x="472" y="267" class="l" text-anchor="middle">4 tool result</text>
+<line x1="634" y1="300" x2="314" y2="300" class="ln"/>
+<text x="472" y="315" class="l" text-anchor="middle">2 tool call (name + args)</text>
+<text x="618" y="291" class="l" text-anchor="middle" font-weight="700">HTTPS</text>
+
+<line x1="95" y1="322" x2="95" y2="375" class="ln"/>
+<text x="103" y="352" class="l">3 tools/call</text>
+<line x1="235" y1="377" x2="235" y2="324" class="ln"/>
+<text x="243" y="352" class="l">result</text>
+
+<line x1="300" y1="322" x2="470" y2="375" class="ln"/>
+<text x="398" y="340" class="l">writes readings</text>
+<line x1="312" y1="407" x2="402" y2="407" class="ln"/>
+<text x="357" y="400" class="l" text-anchor="middle">reads (read-only)</text>
+
+<text x="38" y="508" class="f">Steps 2 to 4 repeat until the LLM returns a final answer; nothing outside the private network can reach the MCP server.</text>
+<text x="38" y="521" class="f">The LLM is the school's LiteLLM service, reached over HTTPS (Ollama on the laptop only for offline tests).</text>
+</svg></body></html>

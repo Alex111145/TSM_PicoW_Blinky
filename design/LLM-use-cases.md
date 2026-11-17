@@ -16,7 +16,7 @@ Two use cases, as required: one with simple MCP tool calling and one with an LLM
 
 **Baseline without LLM.** The button «Get temperature» shows the last reading (`GET /misure`). The LLM is called only when the user clicks «Get recommendation».
 
-**Precondition.** The Pico W publishes temperature and humidity about every 10 s; the backend has saved at least one reading to `history.json`. The file is saved every 10 s, so the MCP tools see readings that are up to 10 s old.
+**Precondition.** The Pico W publishes temperature and humidity about every 10 s and the backend has at least one reading. The MCP server sees it once the backend has saved `history.json` (every 10 s). In the first seconds after a start the MCP tools can still answer "no readings yet": the LLM gets this as the tool result and normally answers that there is no data yet. The backend uses the rule-based text only if the LLM gives no final answer within 5 calls.
 
 **Main flow.**
 1. The user clicks «Get recommendation» in the browser.
