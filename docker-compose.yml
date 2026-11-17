@@ -4,11 +4,20 @@ services:
     image: eclipse-mosquitto:2
     ports:
       - "1883:1883"  # the Pico connects from the LAN
+    environment:
+      MQTT_USER: ${MQTT_USER:?set MQTT_USER in .env}
+      MQTT_PASS: ${MQTT_PASS:?set MQTT_PASS in .env}
     volumes:
-      # #40 task 3 (Alessio): config with the Linux path of the password file, mounted, not copied into an image
       - ./broker/docker/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
-      - ./broker/docker/passwd:/mosquitto/config/passwd:ro
-    command: sh -c "install -m 0700 -o 1883 -g 1883 /mosquitto/config/passwd /mosquitto/data/passwd && exec mosquitto -c /mosquitto/config/mosquitto.conf"
+    command: >
+      sh -c 'mosquitto_passwd -c -b /mosquitto/data/passwd "$$MQTT_USER" "$$MQTT_PASS"
+      && chown 1883:1883 /mosquitto/data/passwd && chmod 0700 /mosquitto/data/passwd
+      && exec mosquitto -c /mosquitto/config/mosquitto.conf'
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "1883"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
     restart: unless-stopped
 
   web:
@@ -21,7 +30,14 @@ services:
     volumes:
       - web-data:/data  # history.json survives a restart
     depends_on:
-      - mosquitto
+      mosquitto:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/api/history', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
     restart: unless-stopped
 
 volumes:
