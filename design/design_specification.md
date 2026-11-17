@@ -99,9 +99,89 @@ flowchart TB
 | Readings store | persist readings across restarts | anything else (a file, not a server) |
 | Dashboard page | show chart, last reading, recommendation | call the LLM |
 
-## 5. C4 level 4: Code (key parts)
+## 5. C4 level 3: Components
 
-### 5.1 Recommendation: orchestrator, MCP client and MCP server
+One Component diagram per container that contains our own code. The broker is an unchanged Eclipse Mosquitto image, the page is a single HTML file and the MCP server only exposes two tools, so they need no Component diagram.
+
+### 5.1 Web backend
+
+```mermaid
+flowchart TB
+    page["<b>Dashboard page</b><br/>[Container: HTML, JS]"]
+    broker["<b>MQTT broker</b><br/>[Container: Mosquitto 2]"]
+    llm["<b>School LLM</b><br/>[External System]"]
+    file[("<b>Readings store</b><br/>[Container: history.json]")]
+    mcp["<b>MCP server</b><br/>[Container: FastMCP subprocess]<br/>get_latest_readings, assess_climate"]
+
+    subgraph backend["Web backend [Container: Python, FastAPI]"]
+        direction TB
+        api["<b>HTTP API</b><br/>[Component: main.py, create_app]<br/>/, /misure, /api/history, /raccomandazione"]
+        sub["<b>MQTT subscriber</b><br/>[Component: mqtt_client.py]<br/>parses JSON, pairs T + RH"]
+        store["<b>Store</b><br/>[Component: store.py]<br/>last 100 readings, 48 h history,<br/>saver + aggregator threads"]
+        rec["<b>Recommender</b><br/>[Component: llm.py]<br/>tool loop, cache 60 s,<br/>rule-based fallback"]
+        tools["<b>MCP client</b><br/>[Component: mcp_client.py, McpTools]<br/>Adapter MCP ↔ OpenAI tools"]
+        cfg["<b>Settings</b><br/>[Component: config.py]<br/>env variables, .env"]
+    end
+
+    page -- "HTTP, JSON" --> api
+    broker -- "pico/sensor/# [MQTT]" --> sub
+    sub -- "add(values)" --> store
+    api -- "reads" --> store
+    api -- "get(misure, refresh)" --> rec
+    rec -- "definitions(), call()" --> tools
+    rec -- "chat + tools [HTTPS]" --> llm
+    tools -- "tools/list, tools/call<br/>[JSON-RPC, stdio]" --> mcp
+    store -- "save() every 10 s" --> file
+    mcp -- "reads, read-only" --> file
+    cfg -.-> api
+    cfg -.-> sub
+    cfg -.-> rec
+```
+
+| Component | Responsibility | Tests today |
+|---|---|---|
+| HTTP API | routes, JSON responses, serves the page; built by the factory `create_app` with real or fake parts | end-to-end, `test_e2e_recommendation.py` (Playwright, `connect=False`: no broker, no MCP, no file) |
+| MQTT subscriber | observer callbacks of paho, parses the payload, pairs temperature and humidity | none yet (#18) |
+| Store | bounded buffers (invariant: max 100 readings), aggregation every 10 min, persistence | none yet (#18) |
+| Recommender | orchestrator: runs the tool loop (max 5 LLM calls), caches the answer, always returns a text (`llm`, `rules`, `none`) | unit, `test_unit_tool_loop.py` (fake LLM, fake tools) |
+| MCP client | starts the MCP server, converts schemas and results (Adapter) | integration, `test_integration_mcp.py` (real MCP server) |
+| Settings | reads the configuration once; no secret in the code or the image | none yet |
+
+### 5.2 Firmware
+
+```mermaid
+flowchart TB
+    sht["<b>SHT31</b><br/>[Hardware, I²C0]"]
+    broker["<b>MQTT broker</b><br/>[Container: Mosquitto 2]"]
+    dev["<b>Developer</b><br/>[Person, J-Link RTT / USB]"]
+
+    subgraph fw["Firmware [Container: C, FreeRTOS, McuLib, Pico W]"]
+        direction TB
+        sensor["<b>Sensor</b><br/>[Component: sensor.c, task 1 s]<br/>reads SHT31, checks CRC"]
+        mqtt["<b>MQTT publisher</b><br/>[Component: application.c, mqtt_sensor.c]<br/>JSON every 10 s, reconnect"]
+        wifi["<b>WiFi</b><br/>[Component: McuLib, CYW43, lwIP]<br/>connects, reconnects"]
+        wdt["<b>Watchdog</b><br/>[Component: application.c]<br/>reset if no publish for 180 s"]
+        shell["<b>Shell</b><br/>[Component: shell.c]<br/>status, settings"]
+        cfg["<b>Settings in flash</b><br/>[Component: McuMinINI]<br/>WiFi + MQTT configuration"]
+        led["<b>LEDs</b><br/>[Component: leds.c, blinky.c]"]
+    end
+
+    sht -- "I²C" --> sensor
+    mqtt -- "Sensor_GetTemperature(),<br/>Sensor_GetHumidity()" --> sensor
+    mqtt -- "TCP" --> wifi
+    wifi -- "MQTT 1883" --> broker
+    wdt -- "last successful publish" --> mqtt
+    shell --> cfg
+    mqtt --> cfg
+    wifi --> cfg
+    dev -- "commands" --> shell
+```
+
+On-target tests (CTest + JRun) cover the LED, Sensor and DNS (WiFi) components on the board.
+
+### 5.3 Code level: only the recommendation
+
+A code-level diagram is only useful where it says something about our own code. We keep one, for the recommendation, because there the patterns of section 2.3 (Adapter, Strategy with dependency injection, test doubles) are our design and not a library's. The data path of the backend is fully described by the Component diagram above.
 
 ```mermaid
 classDiagram
@@ -146,53 +226,6 @@ classDiagram
     FakeTools ..|> McpTools : same methods
 ```
 
-### 5.2 Data path in the backend
-
-```mermaid
-classDiagram
-    class start_mqtt {
-        <<function>>
-        +start_mqtt(store, settings)
-        on_connect()  observer callback
-        on_message(msg)  observer callback
-        on_disconnect()  observer callback
-    }
-    class Store {
-        -misure : deque, max 100
-        -history : deque, max 288
-        +add(values)
-        +aggregate()
-        +misure_list() list
-        +history_view() dict
-        +save()
-        +load()
-    }
-    class run_saver {
-        <<thread>>
-    }
-    class run_aggregator {
-        <<thread>>
-    }
-    class HistoryFile {
-        <<history.json>>
-    }
-    class create_app {
-        <<function, Factory>>
-        GET /misure
-        GET /api/history
-        GET /raccomandazione
-    }
-    class MCPServer {
-        <<FastMCP>>
-    }
-    start_mqtt --> Store : add(values)
-    run_aggregator --> Store : aggregate() every 10 min
-    run_saver --> Store : save() every 10 s
-    Store --> HistoryFile : writes
-    create_app --> Store : reads
-    MCPServer ..> HistoryFile : reads (read-only)
-```
-
 ## 6. Sequence diagram: «Get recommendation» (process view)
 
 ```mermaid
@@ -234,9 +267,7 @@ Sensor path, for completeness: the firmware sensor task reads the SHT31 every 1 
 
 ## 7. Deployment and technology stack (physical view)
 
-**Today (development):** Mosquitto runs as a service on the laptop and the backend is started with `python web/server.py` (see `broker/README.md`, `web/README.md`).
-
-**Target deployment** with Docker Compose (stories #40 and #41; the course on Docker is on 17 Nov). The MCP server stays a subprocess of `web` (stdio transport), so it needs no container and no port. A separate `mcp-server` container, as first planned in T24, would need the HTTP transport of MCP inside the Docker network.
+**Deployment** with Docker Compose (#40, done; tested with the real Pico W on 16 Nov): `docker compose up --build` starts `mosquitto` and `web`; the only input is `.env`. `web` starts only when the broker is healthy (`depends_on: condition: service_healthy`). The MCP server stays a subprocess of `web` (stdio transport), so it needs no container and no port. A separate `mcp-server` container, as first planned in T24, would need the HTTP transport of MCP inside the Docker network. For development without Docker, Mosquitto can run as a service on the laptop and the backend with `python web/server.py` (see `broker/README.md`, `web/README.md`).
 
 ```mermaid
 flowchart LR
@@ -261,6 +292,8 @@ flowchart LR
 ```
 
 - Published ports: only **1883** (needed by the Pico on the LAN) and **8080** (dashboard). The MCP server has no port at all.
+- `web-data` is a named volume mounted on `/data`. On the first start the volume is empty, so Docker copies the image's `/data` into it, including its owner (the non-root user `app`); from then on the volume hides the image's directory and the readings survive `docker compose down` and rebuilds (only `down -v` deletes them).
+- The broker has no password file on the host: at start it creates its user from `MQTT_USER` / `MQTT_PASS` (`mosquitto_passwd`), owner `mosquitto`, mode 0700. Anonymous clients are refused.
 - Broker credentials and the LLM key come from environment variables, never from the image or the repository.
 - If the school LLM is down, the app keeps working with the rule-based recommendation; Ollama can replace it offline.
 
@@ -271,7 +304,9 @@ flowchart LR
     push["git push / tag vX.Y.Z"] --> gl["GitLab pipeline"]
     gl --> build["<b>build</b> (Docker-in-Docker runner)<br/>Ubuntu 24.04, arm-none-eabi-gcc,<br/>Pico SDK 2.1.1, CMake/Ninja, Doxygen<br/>→ .uf2 + docs"]
     gl --> ontarget["<b>test-on-target</b><br/>self-hosted runner pico-board,<br/>laptop with Pico W + J-Link,<br/>runs only if PICO_RUNNER=1<br/>CTest + JRun, Unity tests"]
-    gl -. "MR !21" .-> webtest["<b>web-test</b> (being added, MR !21, #41)<br/>pytest + Playwright, JUnit report"]
+    gl --> webtest["<b>web-test</b><br/>pytest + Playwright, JUnit report"]
+    gl --> webbuild["<b>web-build</b><br/>builds the web image (#41)"]
+    gl --> compose["<b>compose-test</b> (Docker-in-Docker)<br/>docker compose up --wait,<br/>API + MQTT auth checks"]
     gl -. planned .-> agent["<b>CI agent</b> (#42)<br/>chooses the suites, school LLM"]
     build --> release["<b>deploy / pages</b> (tags)<br/>package registry, release, GitLab Pages"]
 ```
@@ -286,13 +321,13 @@ flowchart LR
 | Frontend | HTML + JavaScript, Chart.js 4 |
 | LLM | school LiteLLM (`qwen3.8:27b`), OpenAI-compatible chat completions with tools; Ollama `qwen3.5:9b` offline |
 | Web tests | pytest, Playwright (headless Chromium), fakes for LLM and MCP tools |
-| Containers / CI | Docker (build image today), Docker Compose (planned, #40), GitLab CI (Docker-in-Docker runner; self-hosted runner `pico-board` for the on-target tests), GitLab Pages, Package Registry |
+| Containers / CI | Docker (build image, web image), Docker Compose (#40), GitLab CI (Docker-in-Docker runner; self-hosted runner `pico-board` for the on-target tests), GitLab Pages, Package Registry |
 
 ## 8. Kruchten 4+1 used as a checklist
 
 | View | Question | Covered by |
 |---|---|---|
-| Logical | which parts and classes, how they relate | C4 level 2 (section 4), code diagrams (section 5), patterns (section 2), MCP roles diagram (`docs/mcp/`) |
+| Logical | which parts and classes, how they relate | C4 levels 2 and 3 (sections 4, 5), one code diagram (5.3), patterns (section 2), MCP roles diagram (`docs/mcp/`) |
 | Process | what happens at runtime | sequence diagram «Get recommendation» + sensor path (section 6) |
 | Development | how the code is organised | monorepo: `firmware/` (firmware that runs on the board), `firmware-min/` (minimal prototype, its helpers are host-tested), `web/` (`app/`, `mcp_server/`, `tests/`), `broker/`, `cicd/`, `docs/`, `design/` (this document), `tools/`; layers in section 2.1 |
 | Physical | where things run, which ports, Docker or not | deployment and tech stack (section 7) |
