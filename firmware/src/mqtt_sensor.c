@@ -84,7 +84,7 @@ void MqttSensor_incoming_data_cb(void *arg, const u8_t *data, u16_t len, u8_t fl
 void MqttSensor_incoming_publish_cb(void *arg, const char *topic, u32_t tot_len) {
   const struct mqtt_connect_client_info_t *client_info = (const struct mqtt_connect_client_info_t*)arg;
   McuLog_trace("incoming topic '%s'", topic);
-  if (McuUtility_strcmp(topic, MQTT_SENSOR_CONFIG_TOPIC_NAME_SENSOR_HUMIDITY)==0) {
+  if (McuUtility_strcmp(topic, MQTT_SENSOR_CONFIG_TOPIC_NAME_SENSOR_TEMPERATURE)==0) {
     McuMqttClient_set_in_pub_ID(Topic_ID_Sensor_Temperature);
   } else if (McuUtility_strcmp(topic, MQTT_SENSOR_CONFIG_TOPIC_NAME_SENSOR_HUMIDITY)==0) {
     McuMqttClient_set_in_pub_ID(Topic_ID_Sensor_Humidity);
