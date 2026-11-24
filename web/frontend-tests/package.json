@@ -1,0 +1,15 @@
+{
+  "name": "web-frontend-tests",
+  "private": true,
+  "description": "Cypress unit tests of the dashboard page (web/index.html) with Sinon test doubles",
+  "scripts": {
+    "serve": "http-server .. -a 127.0.0.1 -p 8081 -s -c-1",
+    "cy:run": "cypress run",
+    "test": "start-server-and-test serve http://127.0.0.1:8081/index.html cy:run"
+  },
+  "devDependencies": {
+    "cypress": "16.3.0",
+    "http-server": "14.1.1",
+    "start-server-and-test": "3.0.13"
+  }
+}

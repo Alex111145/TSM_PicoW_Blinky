@@ -1,6 +1,8 @@
 # tests
 
-pytest tests for the web app, MCP part (ticket T26). No real LLM, no broker, no network: the LLM and, where needed, the MCP tools are fakes (`conftest.py`).
+All web test cases (also the Cypress frontend tests in `../frontend-tests/`) with purpose, type and test double: [`../web-tests.md`](../web-tests.md).
+
+pytest tests for the web app, MCP part (ticket T26); more backend tests for #18: `test_unit_payload.py`, `test_unit_store.py`, `test_unit_settings.py`, `test_integration_data_path.py`. No real LLM, no broker, no network: the LLM and, where needed, the MCP tools are fakes (`conftest.py`).
 
 | Type | File | What is real | What is fake |
 |---|---|---|---|

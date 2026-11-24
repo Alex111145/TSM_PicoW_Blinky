@@ -302,6 +302,36 @@ web-service-test:
     - grep -q '"history"' history.json
     - grep -q '"mqtt"' history.json
 
+# Frontend unit tests of the dashboard page with Cypress (Sinon stubs and spies, no backend), see web/web-tests.md.
+web-frontend-test:
+  stage: test
+  image:
+    name: cypress/included:16.3.0  # Node + Cypress + browsers, same Cypress version as web/frontend-tests/package.json
+    entrypoint: [""]
+  needs: []
+  script:
+    - cd web/frontend-tests
+    - npm ci
+    - npm test
+  artifacts:
+    when: always
+    paths:
+      - web/frontend-tests/cypress/screenshots/
+    reports:
+      junit: web/frontend-tests/results/frontend-report.xml
+  rules:
+    # same rules as web-test
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes:
+        - web/**/*
+    - if: '$CI_COMMIT_BRANCH'
+      changes:
+        paths:
+          - web/**/*
+        compare_to: 'refs/heads/main'
+
 
 compose-test:
   extends: [.docker-dind, .rules-compose]
