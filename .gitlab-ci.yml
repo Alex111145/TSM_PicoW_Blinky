@@ -5,10 +5,12 @@ variables:
   IMAGE_NAME: tsmcicd-image
   CONTAINER_NAME: tsmcicd-container
   DOXY_HTML_DIR: /project/doxy/html # folder in the image containing index.html (check OUTPUT_DIRECTORY in Doxyfile)
+  WEB_IMAGE: $CI_REGISTRY_IMAGE/web # web app image in the GitLab Container Registry of this project (Deploy > Container Registry)
 
 stages:
   - build
   - test
+  - publish
   - deploy
 
 # build job
@@ -51,8 +53,9 @@ build:
     expire_in: 1 week
 
 
-# Build the web application image independently of the firmware build.
-web-build:
+# Build the web application image and push it to the GitLab Container Registry of the project.
+# The image is tagged with the short commit SHA: "latest" is only set by web-image-publish, after the tests.
+web-image:
   stage: build
   image: docker:27
   services:
@@ -70,8 +73,93 @@ web-build:
         paths:
           - web/**/*
         compare_to: 'refs/heads/main'
+  before_script:
+    - docker info
+    # CI_REGISTRY_USER, CI_REGISTRY_PASSWORD and CI_REGISTRY are set by GitLab for every job (valid during the job only)
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
   script:
-    - docker build -f web/Dockerfile -t web-app:$CI_COMMIT_SHA web
+    # the latest image is the layer cache (the first pipeline has none, hence "|| true")
+    - docker pull "$WEB_IMAGE:latest" || true
+    - docker build -f web/Dockerfile --cache-from "$WEB_IMAGE:latest" --build-arg BUILDKIT_INLINE_CACHE=1 -t "$WEB_IMAGE:$CI_COMMIT_SHORT_SHA" web
+    - docker push "$WEB_IMAGE:$CI_COMMIT_SHORT_SHA"
+    # the next jobs get the full image name from this file
+    - echo "WEB_IMAGE_TAG=$WEB_IMAGE:$CI_COMMIT_SHORT_SHA" > web-image.env
+  after_script:
+    - docker logout "$CI_REGISTRY"
+  artifacts:
+    reports:
+      dotenv: web-image.env
+    expire_in: 1 week
+
+
+# Starts the image pushed by web-image as a service (pulled from the registry by the runner) and calls the API.
+# The app starts without broker and without LLM key: it keeps retrying the broker in the background.
+web-service-test:
+  stage: test
+  image:
+    name: curlimages/curl:8.10.1
+    entrypoint: [""]
+  services:
+    - name: $WEB_IMAGE:$CI_COMMIT_SHORT_SHA
+      alias: web
+  needs:
+    - web-image
+  variables:
+    GIT_STRATEGY: none # nothing to check out: the job only calls the service
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes:
+        - web/**/*
+    - if: '$CI_COMMIT_BRANCH'
+      changes:
+        paths:
+          - web/**/*
+        compare_to: 'refs/heads/main'
+  script:
+    # wait up to 60 s for uvicorn, then check the JSON
+    - |
+      for i in $(seq 1 30); do
+        curl -fsS -o history.json http://web:8080/api/history && break
+        echo "web not ready ($i/30)"
+        sleep 2
+      done
+    - cat history.json
+    - grep -q '"history"' history.json
+    - grep -q '"mqtt"' history.json
+
+
+# Moves the tag after the tests: "latest" only from main, "vX.Y.Z" only from a release tag.
+web-image-publish:
+  stage: publish
+  image: docker:27
+  services:
+    - docker:27-dind
+  interruptible: false
+  needs:
+    - job: web-image
+    - job: web-service-test
+      artifacts: false
+    - job: web-test
+      artifacts: false
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "web"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes:
+        - web/**/*
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+  script:
+    - docker pull "$WEB_IMAGE_TAG"
+    - |
+      NEW_TAG=latest
+      if [ -n "$CI_COMMIT_TAG" ]; then NEW_TAG="$CI_COMMIT_TAG"; fi
+      docker tag "$WEB_IMAGE_TAG" "$WEB_IMAGE:$NEW_TAG"
+      docker push "$WEB_IMAGE:$NEW_TAG"
+  after_script:
+    - docker logout "$CI_REGISTRY"
 
 
 # On-target tests (T17): the Unity tests run on the real Pico W through J-Link (CTest + JRun),
