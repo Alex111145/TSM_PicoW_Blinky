@@ -286,6 +286,10 @@ web-service-test:
     - web-image
   variables:
     GIT_STRATEGY: none # nothing to check out: the job only calls the service
+    # The school runners pull images with their own /root/.docker/config.json, which has no access to this
+    # project, so the service pull is denied. DOCKER_AUTH_CONFIG wins over that file: here it holds the
+    # credentials of this job (job token, valid only while the job runs), so nothing secret is stored.
+    DOCKER_AUTH_CONFIG: '{"auths":{"$CI_REGISTRY":{"username":"$CI_REGISTRY_USER","password":"$CI_REGISTRY_PASSWORD"}}}'
   script:
     # wait up to 60 s for uvicorn, then check the JSON
     - |
