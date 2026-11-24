@@ -58,6 +58,8 @@ Which pipelines exist (`workflow: rules`): pipelines of branches, of tags and of
 
 The jobs that depend on files only look at the current push on `main`. On any other branch they compare the branch with `main` (`compare_to: refs/heads/main`), so a new branch that only changes docs starts neither the firmware jobs nor the web jobs (before, the first push of every new branch counted as "changed"); only `commit-lint` runs. A push to `main` without changes in `firmware/` or `web/` does not start a pipeline; start it manually in that case.
 
+A change of `.gitlab-ci.yml` counts as a change of every part (and `cicd/Dockerfile` as a change of the firmware), so a merge request that edits the pipeline runs all the jobs it touches.
+
 ## Jobs
 
 - **commit-lint**: checks the commits of the branch that are not on `main` (merge commits and commits before 24 November 2026 are ignored). The subject must be `<type>(<scope>): <summary>` (types: `feat fix docs style refactor perf test build ci chore revert`), otherwise the job fails. A commit without an issue number (`#46`) only prints a warning. See `ci-strategy.md`.

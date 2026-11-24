@@ -63,6 +63,7 @@ stages:
 # - on any other branch: when the branch changes a file of the part compared to main.
 #   Without compare_to the first push of a new branch always counts as "changed",
 #   so even a branch with only docs started the firmware jobs.
+# A change of .gitlab-ci.yml counts for every part: a pipeline change is always tested by the jobs it touches.
 .rules-firmware:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "web"'
@@ -70,10 +71,14 @@ stages:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       changes:
         - firmware/**/*
+        - cicd/Dockerfile
+        - .gitlab-ci.yml
     - if: '$CI_COMMIT_BRANCH'
       changes:
         paths:
           - firmware/**/*
+          - cicd/Dockerfile
+          - .gitlab-ci.yml
         compare_to: 'refs/heads/main'
 
 .rules-web:
@@ -83,10 +88,12 @@ stages:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       changes:
         - web/**/*
+        - .gitlab-ci.yml
     - if: '$CI_COMMIT_BRANCH'
       changes:
         paths:
           - web/**/*
+          - .gitlab-ci.yml
         compare_to: 'refs/heads/main'
 
 .rules-compose:
@@ -98,12 +105,14 @@ stages:
         - web/**/*
         - broker/docker/**/*
         - docker-compose.yml
+        - .gitlab-ci.yml
     - if: '$CI_COMMIT_BRANCH'
       changes:
         paths:
           - web/**/*
           - broker/docker/**/*
           - docker-compose.yml
+          - .gitlab-ci.yml
         compare_to: 'refs/heads/main'
 
 # regex comparison: tag needs to have this scheme : v[Number].[Number].[Number]
@@ -270,7 +279,8 @@ web-service-test:
     name: curlimages/curl:8.10.1
     entrypoint: [""]
   services:
-    - name: $WEB_IMAGE:$CI_COMMIT_SHORT_SHA
+    # predefined variables only (no $WEB_IMAGE): the runner expands this name itself
+    - name: $CI_REGISTRY_IMAGE/web:$CI_COMMIT_SHORT_SHA
       alias: web
   needs:
     - web-image
@@ -329,6 +339,7 @@ web-image-publish:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       changes:
         - web/**/*
+        - .gitlab-ci.yml
   before_script:
     - !reference [.docker-dind, before_script]
     - !reference [.registry-login, before_script]
