@@ -28,6 +28,7 @@ variables:
   WEB_IMAGE: $CI_REGISTRY_IMAGE/web # web app image in the GitLab Container Registry of this project (Deploy > Container Registry)
 
 stages:
+  - lint
   - build
   - test
   - publish
@@ -109,6 +110,43 @@ stages:
 .rules-release:
   rules:
     - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
+
+
+# ---------------------------------------------------------------------------
+# lint
+# ---------------------------------------------------------------------------
+
+# Conventional Commits on feature branches (see ci-strategy.md). main only holds merge commits, which are skipped.
+commit-lint:
+  stage: lint
+  image: alpine:3.20
+  needs: []
+  variables:
+    GIT_DEPTH: 0 # the full history is needed to list the commits of the branch
+  rules:
+    - if: '$CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH'
+  before_script:
+    - apk add --no-cache git
+    - git fetch --quiet origin "+refs/heads/$CI_DEFAULT_BRANCH:refs/remotes/origin/$CI_DEFAULT_BRANCH"
+  script:
+    # --since: commits before the lesson of 24 Nov 2026 (the day we adopted the convention) are not checked.
+    # A wrong subject fails the job, a missing issue number (#46) is only a warning.
+    # A default "Revert ..." message from git revert is accepted.
+    - |
+      re='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._/-]+\))?!?: .+'
+      fail=0
+      for sha in $(git log --no-merges --since="2026-11-24 00:00:00" --format=%H "origin/$CI_DEFAULT_BRANCH..$CI_COMMIT_SHA"); do
+        subject=$(git log -1 --format=%s "$sha")
+        if ! printf '%s\n' "$subject" | grep -Eq "$re" && ! printf '%s\n' "$subject" | grep -q '^Revert "'; then
+          echo "ERROR   $sha: '$subject' is not <type>(<scope>): <summary>"
+          fail=1
+        fi
+        if ! git log -1 --format='%s%n%b' "$sha" | grep -Eq '#[0-9]+'; then
+          echo "WARNING $sha: no issue number (#N) in '$subject'"
+        fi
+      done
+      if [ "$fail" = 1 ]; then echo "Types: feat fix docs style refactor perf test build ci chore revert (see ci-strategy.md)"; fi
+      exit $fail
 
 
 # ---------------------------------------------------------------------------
