@@ -8,7 +8,7 @@ Two use cases, as required: one with simple MCP tool calling and one with an LLM
 | Actor | user of the dashboard | developer (push to GitLab) |
 | Trigger | click on «Get recommendation» | new pipeline after a push |
 | LLM | school LLM (LiteLLM, `qwen3.8:27b`) | school LLM (LiteLLM, `qwen3.8:27b`) |
-| Status | implemented (T21-T23, tests T26) | planned (#42) |
+| Status | implemented (T21-T23, tests T26) | implemented (#42, T25) |
 
 ## UC1: Get recommendation (simple MCP tool calling)
 
@@ -48,7 +48,7 @@ Two use cases, as required: one with simple MCP tool calling and one with an LLM
 
 ## UC2: CI agent that chooses which tests to run (LLM agent)
 
-**Goal.** After each push, an agent looks at what changed and decides which test suites to run (firmware host tests, firmware on-target tests, web unit / integration / end-to-end tests). It explains its choice in a short report. Small changes do not run every suite.
+**Goal.** After each branch push, an agent looks at what changed and decides which available test suites to run (firmware host tests, web unit / integration / end-to-end tests, or its own tests). It explains its choice in a short report. Small changes do not run every suite. The hardware-dependent on-target tests remain a separate opt-in job on the `pico-board` runner.
 
 **Why it is an agent and not a single LLM call.** It has a goal, it decides by itself which tool to call next, it observes the results and repeats until it is done (loop), and it works inside guardrails. Unlike UC1, its decisions have effects: it plans which suites to run, it runs them, and its choice changes what the pipeline checks.
 
@@ -69,13 +69,13 @@ Two use cases, as required: one with simple MCP tool calling and one with an LLM
 | `changed_files` | list of files changed by the push (`git diff`) |
 | `list_suites` | test suites of the repository and the folders they cover |
 | `run_suite` | runs one suite from the list (fixed commands only) |
-| `read_result` | summary of the last run of a suite (passed, failed, log tail) |
+| `read_result` | status and result metadata for a suite; bounded test logs are kept for the CI report, not sent to the LLM |
 
 **Guardrails.**
-- At most 8 steps, timeout per suite.
+- At most 8 tool calls, timeout per suite.
 - `run_suite` only accepts suite names from `list_suites`; no free shell commands.
 - If the LLM is not reachable or gives no valid plan: run **all** suites (safe fallback).
-- No secrets in the prompt; the LLM key is a masked CI/CD variable.
+- No secrets or source contents in the prompt; the LLM key is a masked CI/CD variable and only changed paths and test-result metadata are sent.
 - No memory between pipelines for now (optional in the course, not needed for this use case).
 
 **Note.** Both use cases are deliberate over-engineering for a project of this size, as discussed in the course: see the critical assessment in the design specification.

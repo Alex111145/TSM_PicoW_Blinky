@@ -1,0 +1,438 @@
+"""LLM-driven CI test selection with bounded MCP tools and safe fallback."""
+
+from __future__ import annotations
+
+import asyncio
+import itertools
+import json
+import os
+import sys
+import urllib.request
+from contextlib import AsyncExitStack
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+from tools.test_agent_tools import (
+    ROOT,
+    SECRET_ENV_VARS,
+    SUITES,
+    SuiteRunner,
+    get_changed_files,
+)
+
+MAX_STEPS = 8
+SYSTEM_PROMPT = """You are a CI test-selection agent. Choose the smallest safe set of suites
+affected by the changed file paths. Use changed_files and list_suites before deciding.
+Run only named suites using run_suite, then inspect every run with read_result.
+Never suggest shell commands, code edits, or tools other than the provided four.
+If changes are ambiguous, select all suites. Finish with a concise explanation of why
+each selected suite is relevant and summarize the results. Do not claim a suite passed
+unless read_result confirms it."""
+USER_PROMPT = "Inspect this push and select and run the relevant test suites."
+ALLOWED_TOOLS = {"changed_files", "list_suites", "run_suite", "read_result"}
+_FAKE_CALL_IDS = itertools.count(1)
+
+
+class ToolClient(Protocol):
+    def definitions(self) -> list[dict[str, Any]]: ...
+
+    async def call(self, name: str, arguments: dict[str, Any]) -> str: ...
+
+
+class AskFunction(Protocol):
+    def __call__(
+        self, settings: dict[str, Any], messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+    ) -> dict[str, Any]: ...
+
+
+class McpTools:
+    """Starts the local MCP server and exposes its tools to an OpenAI-compatible LLM."""
+
+    def __init__(self) -> None:
+        self.session: ClientSession | None = None
+        self._tools: list[Any] = []
+
+    async def start(self, stack: AsyncExitStack) -> None:
+        tool_env = os.environ.copy()
+        for secret_name in SECRET_ENV_VARS:
+            tool_env.pop(secret_name, None)
+        params = StdioServerParameters(
+            command=sys.executable,
+            args=["-m", "tools.test_agent_tools"],
+            cwd=str(ROOT),
+            env=tool_env,
+        )
+        read, write = await stack.enter_async_context(stdio_client(params))
+        self.session = await stack.enter_async_context(ClientSession(read, write))
+        await self.session.initialize()
+        self._tools = (await self.session.list_tools()).tools
+
+    def definitions(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "type": "function",
+                "function": {
+                    "name": tool.name,
+                    "description": tool.description or "",
+                    "parameters": tool.inputSchema,
+                },
+            }
+            for tool in self._tools
+        ]
+
+    async def call(self, name: str, arguments: dict[str, Any]) -> str:
+        if self.session is None:
+            raise RuntimeError("MCP session has not been started")
+        result = await self.session.call_tool(name, arguments)
+        text = "\n".join(
+            item.text for item in result.content if getattr(item, "text", None)
+        )
+        if result.isError:
+            raise RuntimeError(text or f"MCP tool {name} failed")
+        return text
+
+
+def ask_llm(
+    settings: dict[str, Any], messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+) -> dict[str, Any]:
+    api_key = settings["api_key"]
+    if not api_key:
+        raise RuntimeError("LLM_API_KEY is not configured")
+
+    request_body = {
+        "model": settings["model"],
+        "temperature": 0,
+        "messages": messages,
+        "tools": tools,
+        "tool_choice": "auto",
+    }
+    request = urllib.request.Request(
+        f"{settings['base_url'].rstrip('/')}/chat/completions",
+        data=json.dumps(request_body).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=settings["timeout"]) as response:
+            payload = json.load(response)
+    except Exception as exc:
+        raise RuntimeError(f"LLM request failed ({type(exc).__name__})") from exc
+
+    try:
+        return payload["choices"][0]["message"]
+    except (KeyError, IndexError, TypeError) as exc:
+        raise ValueError("LLM response has no chat message") from exc
+
+
+class FakeLLM:
+    """Deterministic, key-free LLM substitute used by tests and optional local runs."""
+
+    def __init__(self) -> None:
+        self.reason = ""
+
+    def __call__(
+        self, _settings: dict[str, Any], messages: list[dict[str, Any]], _tools: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        _ = (_settings, _tools)
+        tool_messages = [message for message in messages if message.get("role") == "tool"]
+        seen = {message.get("name") for message in tool_messages}
+
+        if "changed_files" not in seen or "list_suites" not in seen:
+            calls = []
+            if "changed_files" not in seen:
+                calls.append(_tool_call("changed_files", {}))
+            if "list_suites" not in seen:
+                calls.append(_tool_call("list_suites", {}))
+            return {"tool_calls": calls}
+
+        if "run_suite" not in seen:
+            changed = _tool_value(tool_messages, "changed_files")
+            suites = _tool_value(tool_messages, "list_suites")
+            selected = [
+                suite["name"]
+                for suite in suites
+                if any(_path_matches(path, pattern) for path in changed for pattern in suite["paths"])
+            ]
+            if not selected:
+                selected = [suite["name"] for suite in suites]
+                self.reason = "No changed path matched a suite, so all suites were selected."
+            else:
+                self.reason = "Selected suites whose declared paths match the changed files."
+            return {"tool_calls": [_tool_call("run_suite", {"suite_name": name}) for name in selected]}
+
+        run_results = [
+            _decode_json(message["content"])
+            for message in tool_messages
+            if message.get("name") == "run_suite"
+        ]
+        read_results = {
+            _decode_json(message["content"]).get("run_id")
+            for message in tool_messages
+            if message.get("name") == "read_result"
+        }
+        unread = [result["run_id"] for result in run_results if result["run_id"] not in read_results]
+        if unread:
+            return {"tool_calls": [_tool_call("read_result", {"run_id": run_id}) for run_id in unread]}
+
+        return {"content": self.reason or "All results were inspected."}
+
+
+def _tool_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": f"fake-{next(_FAKE_CALL_IDS)}",
+        "type": "function",
+        "function": {"name": name, "arguments": json.dumps(arguments)},
+    }
+
+
+def _decode_json(content: str) -> Any:
+    return json.loads(content)
+
+
+def _tool_value(messages: list[dict[str, Any]], name: str) -> Any:
+    for message in reversed(messages):
+        if message.get("name") == name:
+            return _decode_json(message["content"])
+    raise ValueError(f"missing result for {name}")
+
+
+def _llm_safe_tool_content(name: str, content: str) -> str:
+    if name not in {"run_suite", "read_result"}:
+        return content
+    result = _decode_json(content)
+    safe_result = {
+        key: result[key]
+        for key in ("run_id", "suite", "status", "returncode", "duration_seconds")
+        if key in result
+    }
+    return json.dumps(safe_result)
+
+
+def _path_matches(path: str, pattern: str) -> bool:
+    prefix = pattern.removesuffix("**")
+    return path == prefix.rstrip("/") or path.startswith(prefix)
+
+
+@dataclass
+class AgentReport:
+    changed_files: list[str] = field(default_factory=list)
+    reason: str = ""
+    results: dict[str, dict[str, Any]] = field(default_factory=dict)
+    fallback: bool = False
+
+    @property
+    def passed(self) -> bool:
+        return all(result.get("status") == "passed" for result in self.results.values())
+
+
+async def _read_suite_catalog(tools: ToolClient) -> list[dict[str, Any]]:
+    return json.loads(await tools.call("list_suites", {}))
+
+
+async def _fallback_all(
+    tools: ToolClient,
+    cause: str,
+    changed_files: list[str] | None = None,
+    completed_runs: dict[str, str] | None = None,
+) -> AgentReport:
+    report = AgentReport(
+        changed_files=changed_files or [],
+        reason=f"Safe fallback: {cause}. Ran all registered suites.",
+        fallback=True,
+    )
+    completed_runs = completed_runs or {}
+    try:
+        suites = await _read_suite_catalog(tools)
+        for suite in suites:
+            name = suite["name"]
+            run_id = completed_runs.get(name)
+            if run_id is None:
+                run = json.loads(await tools.call("run_suite", {"suite_name": name}))
+                run_id = run["run_id"]
+            result = json.loads(await tools.call("read_result", {"run_id": run_id}))
+            report.results[name] = result
+        return report
+    except Exception:
+        return _fallback_direct(cause, report.changed_files)
+
+
+def _fallback_direct(cause: str, changed_files: list[str] | None = None) -> AgentReport:
+    runner = SuiteRunner()
+    report = AgentReport(
+        changed_files=changed_files or [],
+        reason=f"Safe fallback: {cause}. Ran all registered suites directly.",
+        fallback=True,
+    )
+    for suite in SUITES:
+        result = runner.run(suite.name)
+        report.results[suite.name] = result
+    return report
+
+
+async def run_agent(
+    tools: ToolClient,
+    ask: AskFunction,
+    settings: dict[str, Any] | None = None,
+    max_steps: int = MAX_STEPS,
+) -> AgentReport:
+    settings = settings or {}
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": USER_PROMPT},
+    ]
+    changed: list[str] | None = None
+    suites_listed = False
+    completed_runs: dict[str, str] = {}
+    result_reads: set[str] = set()
+    result_data: dict[str, dict[str, Any]] = {}
+    steps = 0
+
+    try:
+        for _ in range(max_steps + 1):
+            message = await asyncio.to_thread(ask, settings, messages, tools.definitions())
+            calls = message.get("tool_calls") or []
+            if not calls:
+                reason = (message.get("content") or "").strip()
+                if not changed or not suites_listed or not completed_runs or not reason:
+                    raise ValueError("LLM returned an incomplete test plan")
+                if set(completed_runs.values()) - result_reads:
+                    raise ValueError("LLM finished without reading every test result")
+
+                results = {
+                    suite_name: result_data[run_id]
+                    for suite_name, run_id in completed_runs.items()
+                }
+                return AgentReport(changed_files=changed, reason=reason, results=results)
+
+            if not isinstance(calls, list) or steps + len(calls) > max_steps:
+                raise ValueError(f"agent exceeded the {max_steps}-step tool limit")
+
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": message.get("content") or "",
+                    "tool_calls": calls,
+                }
+            )
+            for call in calls:
+                steps += 1
+                function = call.get("function") or {}
+                name = function.get("name")
+                if name not in ALLOWED_TOOLS:
+                    raise ValueError("LLM requested a tool outside the allowlist")
+                arguments = function.get("arguments") or "{}"
+                if isinstance(arguments, str):
+                    arguments = json.loads(arguments)
+                if not isinstance(arguments, dict):
+                    raise ValueError(f"invalid arguments for {name}")
+
+                content = await tools.call(name, arguments)
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": call.get("id", name),
+                        "name": name,
+                        "content": _llm_safe_tool_content(name, content),
+                    }
+                )
+                if name == "changed_files":
+                    changed = json.loads(content)
+                    if not isinstance(changed, list) or not all(isinstance(item, str) for item in changed):
+                        raise ValueError("changed_files returned an invalid result")
+                elif name == "list_suites":
+                    listed = json.loads(content)
+                    if not isinstance(listed, list) or not listed:
+                        raise ValueError("list_suites returned no suites")
+                    suites_listed = True
+                elif name == "run_suite":
+                    run = json.loads(content)
+                    suite_name, run_id = run.get("suite"), run.get("run_id")
+                    if suite_name not in {suite.name for suite in SUITES} or not run_id:
+                        raise ValueError("run_suite returned an invalid result")
+                    completed_runs[suite_name] = run_id
+                elif name == "read_result":
+                    result = json.loads(content)
+                    if result.get("status") not in {"passed", "failed"}:
+                        raise ValueError("read_result returned an invalid status")
+                    run_id = result.get("run_id")
+                    if not run_id:
+                        raise ValueError("read_result returned no run ID")
+                    result_reads.add(run_id)
+                    result_data[run_id] = result
+
+        raise ValueError(f"agent exceeded the {max_steps}-step tool limit")
+    except Exception as exc:
+        detail = f"{type(exc).__name__}: {exc}"
+        return await _fallback_all(tools, detail, changed, completed_runs)
+
+
+def _settings_from_env() -> dict[str, Any]:
+    return {
+        "base_url": os.environ.get(
+            "LLM_BASE_URL", "https://litellm.kube-ext.isc.heia-fr.ch/v1"
+        ),
+        "model": os.environ.get("LLM_MODEL", "qwen3.8:27b"),
+        "api_key": os.environ.get("LLM_API_KEY", ""),
+        "timeout": float(os.environ.get("LLM_TIMEOUT", "60")),
+    }
+
+
+def render_report(report: AgentReport) -> str:
+    lines = [
+        "=== Smart CI test-agent report ===",
+        f"Changed files: {', '.join(report.changed_files) if report.changed_files else '(none or unavailable)'}",
+        f"Selection: {'fallback to all suites' if report.fallback else 'LLM agent'}",
+        f"Reason: {report.reason}",
+        "Suite results:",
+    ]
+    if not report.results:
+        lines.append("- No suite results available.")
+    for name, result in report.results.items():
+        lines.append(
+            f"- {name}: {result.get('status', 'unknown')} "
+            f"(exit {result.get('returncode', 'n/a')}, {result.get('duration_seconds', 0)}s)"
+        )
+        log_tail = result.get("log_tail", "").strip()
+        if log_tail:
+            lines.append("  Log tail:")
+            lines.extend(f"    {line}" for line in log_tail.splitlines()[-12:])
+    lines.append("=== End report ===")
+    return "\n".join(lines)
+
+
+async def _run_pipeline_agent() -> AgentReport:
+    tools = McpTools()
+    async with AsyncExitStack() as stack:
+        await tools.start(stack)
+        ask: AskFunction
+        if os.environ.get("FAKE_LLM", "").lower() == "true":
+            ask = FakeLLM()
+        else:
+            ask = ask_llm
+        return await run_agent(tools, ask, _settings_from_env())
+
+
+def main() -> int:
+    try:
+        report = asyncio.run(_run_pipeline_agent())
+    except Exception as exc:
+        try:
+            changed = get_changed_files() if os.environ.get("CI_COMMIT_SHA") else []
+        except Exception:
+            changed = []
+        report = _fallback_direct(
+            f"MCP startup failed ({type(exc).__name__})",
+            changed,
+        )
+    print(render_report(report), flush=True)
+    return 0 if report.passed else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

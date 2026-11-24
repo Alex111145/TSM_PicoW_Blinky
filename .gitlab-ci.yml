@@ -303,6 +303,25 @@ web-service-test:
     - grep -q '"mqtt"' history.json
 
 
+# Select and run only relevant suites on every branch push. needs: [] lets this
+# job start immediately instead of waiting for the firmware build stage.
+smart-test-agent:
+  stage: test
+  image: python:3.12-slim
+  needs: []
+  variables:
+    GIT_DEPTH: "0"
+    LLM_BASE_URL: "https://litellm.kube-ext.isc.heia-fr.ch/v1"
+    LLM_MODEL: "qwen3.8:27b"
+    LLM_TIMEOUT: "60"
+  before_script:
+    - python -m pip install -r tools/requirements-agent.txt
+  script:
+    - python -m tools.test_agent
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH'
+
+
 compose-test:
   extends: [.docker-dind, .rules-compose]
   stage: test
