@@ -60,5 +60,6 @@ The link is a Cloudflare quick tunnel from Alessio's laptop: it works only while
 | `docker-compose.yml`, `web/Dockerfile` | Docker Compose (#40), tested with the real board on 16 Nov 2026 | Person 3 |
 
 Branches are merged into `main` through merge requests (merge commit, no squash).
+The branching and commit rules (trunk-based development, Conventional Commits, review, board) are in [`ci-strategy.md`](ci-strategy.md).
 
 Secrets never go into the repository: copy `.env.example` to `.env` and `broker/broker_credentials.env.example` to `broker/broker_credentials.env`, then fill in the values locally.
