@@ -52,6 +52,8 @@ Two use cases, as required: one with simple MCP tool calling and one with an LLM
 
 **Why it is an agent and not a single LLM call.** It has a goal, it decides by itself which tool to call next, it observes the results and repeats until it is done (loop), and it works inside guardrails. Unlike UC1, its decisions have effects: it plans which suites to run, it runs them, and its choice changes what the pipeline checks.
 
+**Agent or algorithm?** Picking suites from the changed files is not, by itself, a reason for an agent. A fixed map "folder → suites" (GitLab `rules: changes`) does the same, deterministically and for free, and even a smarter map (source file → tests that use it) is still an algorithm. An agent is justified only when the steps cannot be fixed in advance: the next action depends on what the last step returned, and that result is unstructured (a test log, a free-text question). In UC2 this is step 5: after a failing suite the agent reads the log and decides whether to run another suite or stop and report. A script would need a branch for every possible failure. Where the path is always the same, the algorithm is the better choice, and it is also our fallback.
+
 **Trigger.** A GitLab pipeline started by a push.
 
 **Main flow.**

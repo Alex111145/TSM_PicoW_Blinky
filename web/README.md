@@ -92,7 +92,7 @@ Offline with [Ollama](https://ollama.com): `ollama pull qwen3.5:9b`, then in `.e
 | `pico/sensor/temperature` | `{"temperature": 25.65, "unit": "°C"}` |
 | `pico/sensor/humidity` | `{"humidity": 43.63, "unit": "%"}` |
 
-Only the numeric field is used, `unit` is ignored. Temperature and humidity arrive as separate messages; the server pairs them into one reading as soon as both are there. Messages that are not JSON or have no numeric field are ignored.
+Only the numeric field is used, `unit` is ignored. Temperature and humidity arrive as separate messages; the server pairs them into one reading as soon as both are there. Messages that are not JSON or have no finite numeric field (e.g. `NaN`, infinity, `true`) are ignored.
 
 Test without a Pico:
 
@@ -135,7 +135,7 @@ All responses have `Cache-Control: no-store`. The paths and the JSON format must
   assert client.get("/misure").json()[0]["temperature"] == 22.5
   ```
 
-  Test files are in `web/tests/` (ticket T26: unit, integration and end-to-end test for the MCP part, see `web/tests/README.md`). Run them with `python -m pytest web/tests` (test requirements: `web/requirements-test.txt`).
+  Test files are in `web/tests/` (pytest: unit and integration) and `web/frontend-tests/` (Cypress unit tests of the page). All test cases with purpose, type and test double: [`web-tests.md`](web-tests.md). Run them with `python -m pytest web/tests` (test requirements: `web/requirements-test.txt`) and `cd web/frontend-tests && npm ci && npm test`.
 - **Files never in the image or repo:** `.env`, `broker/broker_credentials.env`, `web/history.json`.
 
 ## Code

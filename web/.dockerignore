@@ -1,4 +1,6 @@
 tests/
+frontend-tests/
+web-tests.md
 __pycache__/
 *.pyc
 .pytest_cache/
