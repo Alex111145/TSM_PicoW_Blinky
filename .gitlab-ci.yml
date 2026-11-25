@@ -239,9 +239,10 @@ test-on-target:
     expire_in: 1 week
 
 
-# Web tests (unit, integration and end-to-end with headless Chromium).
+# Web tests (unit and integration, one of them in headless Chromium).
+# No rules: the web tests run on every commit (course requirement, see web/web-tests.md). They need no
+# Docker-in-Docker and run in parallel to the other jobs; the image and compose jobs keep .rules-web.
 web-test:
-  extends: .rules-web
   stage: test
   image: python:3.12-slim
   needs: []
@@ -302,6 +303,33 @@ web-service-test:
     - grep -q '"history"' history.json
     - grep -q '"mqtt"' history.json
 
+# Frontend unit tests of the dashboard page with Cypress (Sinon stubs and spies, no backend), see web/web-tests.md.
+# No rules: runs on every commit, like web-test.
+web-frontend-test:
+  stage: test
+  image:
+    name: cypress/included:16.3.0  # Node + Cypress + browsers, same Cypress version as web/frontend-tests/package.json
+    entrypoint: [""]
+  needs: []
+  cache:
+    # npm download cache, reused until package-lock.json changes
+    key:
+      files:
+        - web/frontend-tests/package-lock.json
+    paths:
+      - web/frontend-tests/.npm/
+  script:
+    - cd web/frontend-tests
+    - npm ci --cache .npm --prefer-offline
+    - npm test
+  artifacts:
+    when: always
+    paths:
+      - web/frontend-tests/cypress/screenshots/
+    reports:
+      junit: web/frontend-tests/results/frontend-report-*.xml
+    expire_in: 1 week
+
 
 compose-test:
   extends: [.docker-dind, .rules-compose]
@@ -325,7 +353,7 @@ compose-test:
 # ---------------------------------------------------------------------------
 
 # Moves the tag after the tests: "latest" only from main, "vX.Y.Z" only from a release tag.
-# The three jobs below are always in the pipeline when this job is: same web/ rules, or a tag.
+# The four jobs below are always in the pipeline when this job is: same web/ rules, or a tag.
 web-image-publish:
   extends: .docker-dind
   stage: publish
@@ -336,6 +364,8 @@ web-image-publish:
     - job: web-service-test
       artifacts: false
     - job: web-test
+      artifacts: false
+    - job: web-frontend-test
       artifacts: false
   rules:
     - !reference [.rules-release, rules]
