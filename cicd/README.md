@@ -1,6 +1,6 @@
 # CI/CD Pipeline
 
-The GitLab pipeline builds the firmware (`.uf2`) and the Doxygen documentation inside a Docker image, builds the web application Docker image with Docker-in-Docker (DinD), pushes it to the GitLab Container Registry, tests it as a service and runs the web tests when files in `web/` change. On a release tag it also publishes the firmware and documentation. A job checks the commit messages of feature branches (`ci-strategy.md`).
+The GitLab pipeline builds the firmware (`.uf2`) and Doxygen documentation, builds and publishes the web application Docker image to the GitLab Container Registry, tests it as a service, and runs web tests. A smart CI agent also selects affected test suites on every branch push. On a release tag the pipeline publishes the firmware and documentation. A job checks commit messages on feature branches (`ci-strategy.md`).
 
 ## Files
 
@@ -19,7 +19,7 @@ Stages: `lint` → `build` → `test` → `publish` → `deploy`. Jobs with `nee
 ```
 lint     commit-lint
 build    build                web-image
-test     test-on-target       web-test      web-frontend-test  web-service-test   compose-test
+test     test-on-target       web-test      web-frontend-test  web-service-test   smart-test-agent   compose-test
 publish                                     web-image-publish
 deploy   deploy   pages
 ```
@@ -33,6 +33,7 @@ deploy   deploy   pages
 | `web-test` | test | none | every pipeline |
 | `web-frontend-test` | test | none | every pipeline |
 | `web-service-test` | test | `web-image` | web rules |
+| `smart-test-agent` | test | none | every branch push |
 | `compose-test` | test | none | compose rules |
 | `web-image-publish` | publish | `web-image`, `web-service-test`, `web-test`, `web-frontend-test` | tag `vX.Y.Z`, `main` (web rules) |
 | `deploy` | deploy | `build` | tag `vX.Y.Z` |
@@ -42,24 +43,28 @@ Which pipelines exist (`workflow: rules`): pipelines of branches, of tags and of
 
 ## When does it run?
 
-| Event | `commit-lint` | `build` | `web-image` | `test-on-target` | `web-test`, `web-frontend-test` | `web-service-test` | `compose-test` | `web-image-publish` | `deploy` | `pages` |
-|---|---|---|---|---|---|---|---|---|---|---|
-| Push to `main` that changes files in `firmware/` | no | yes | no | yes* | yes | no | no | no | no | no |
-| Push to `main` that changes files in `web/` | no | no | yes | no | yes | yes | yes | yes (`latest`) | no | no |
-| Push to another branch whose `firmware/` differs from `main` | yes | yes | no | yes* | yes | no | no | no | no | no |
-| Push to another branch whose `web/` differs from `main` | yes | no | yes | no | yes | yes | yes | no | no | no |
-| Push to another branch that changes neither | yes | no | no | no | yes | no | no | no | no | no |
-| Manual start in GitLab (*Run pipeline*) on `main` | no | yes | yes | yes* | yes | yes | yes | yes (`latest`) | no | no |
-| Manual start on another branch | yes | yes | yes | yes* | yes | yes | yes | no | no | no |
-| Tag `vX.Y.Z` (e.g. `v0.2.1`) | no | yes | yes | yes* | yes | yes | yes | yes (`vX.Y.Z`) | yes | yes |
+| Event | `commit-lint` | `build` | `web-image` | `test-on-target` | `web-test`, `web-frontend-test` | `web-service-test` | `smart-test-agent` | `compose-test` | `web-image-publish` | `deploy` | `pages` |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Push to `main` that changes files in `firmware/` | no | yes | no | yes* | yes | no | yes (all suites) | no | no | no | no |
+| Push to `main` that changes files in `web/` | no | no | yes | no | yes | yes | yes (all suites) | yes | yes (`latest`) | no | no |
+| Push to another branch whose `firmware/` differs from `main` | yes | yes | no | yes* | yes | no | yes (affected suites) | no | no | no | no |
+| Push to another branch whose `web/` differs from `main` | yes | no | yes | no | yes | yes | yes (web suite) | yes | no | no | no |
+| Push to a branch with only recognized documentation changes | yes | no | no | no | yes | no | yes (no tests) | no | no | no | no |
+| Manual start in GitLab (*Run pipeline*) on `main` | no | yes | yes | yes* | yes | yes | no | yes | yes (`latest`) | no | no |
+| Manual start on another branch | yes | yes | yes | yes* | yes | yes | no | yes | no | no | no |
+| Tag `vX.Y.Z` (e.g. `v0.2.1`) | no | yes | yes | yes* | yes | yes | no | yes | yes (`vX.Y.Z`) | yes | yes |
 
 \* only when the CI/CD variable `PICO_RUNNER` is `1` (the laptop with the board is online, see below).
 
-`compose-test` also runs when `broker/docker/**/*` or `docker-compose.yml` change (and, on a push to `main` that changes only those files, `web-image` does not run).
+`compose-test` also runs when `broker/docker/**/*` or `docker-compose.yml` change. The file-based jobs compare changes with the current push on `main` and with `main` on feature branches (`compare_to: refs/heads/main`). A docs-only feature branch starts `commit-lint` and `smart-test-agent`; the agent can report that no suite is required.
 
 The jobs that depend on files only look at the current push on `main`. On any other branch they compare the branch with `main` (`compare_to: refs/heads/main`), so a new branch that only changes docs starts neither the firmware jobs nor the web image and compose jobs (before, the first push of every new branch counted as "changed"); only `commit-lint` and the web tests run. The web tests (`web-test`, `web-frontend-test`) have no rules: they run on every commit, as the course asks (see `web/web-tests.md`); they need no Docker-in-Docker and take about a minute each.
 
+`smart-test-agent` starts on every branch push, independently of the build jobs. On `main` it runs all registered suites. On feature branches it enforces the suites required by changed paths; recognized documentation-only changes can run no suites, while unknown paths run all suites. It uses the school LLM when `LLM_API_KEY` is configured as a masked, unprotected CI/CD variable. If the LLM is unavailable, the agent first uses the already computed changed-file list to select the required suites; only if obtaining the diff fails or the scope is unknown does it run all suites. Its suites are web pytest, firmware host CTest, and agent self-tests. Hardware tests remain on the opt-in `pico-board` runner.
+
 A change of `.gitlab-ci.yml` counts as a change of every part (and `cicd/Dockerfile` as a change of the firmware), so a merge request that edits the pipeline runs all the jobs it touches.
+
+The web image jobs, `web-test`, and `compose-test` do not need the Pico runner. Web tests intentionally run twice on web changes: once through `smart-test-agent` and once in `web-test`. This is an accepted trade-off that keeps a deterministic gate before `web-image-publish`, independent of LLM selection.
 
 ## Jobs
 
@@ -68,6 +73,7 @@ A change of `.gitlab-ci.yml` counts as a change of every part (and `cicd/Dockerf
 - **web-image**: builds the web application image from `web/Dockerfile` with the `web/` directory as the Docker build context, logs in to the GitLab Container Registry and pushes it as `$CI_REGISTRY_IMAGE/web:<short commit SHA>`. The image `web:latest` is pulled first and used as layer cache (`--cache-from`), so unchanged layers are not built again. The full image name goes to the next jobs as the variable `WEB_IMAGE_TAG` (dotenv artifact).
 - **web-service-test**: starts the image that `web-image` has just pushed as a GitLab *service* (alias `web`; the runner pulls it from the Container Registry of the project) and waits up to 60 s for `http://web:8080/api/history`, then checks that the answer is the JSON of the app. This is the way to "create services from the image" with the runner. The school runners pull service images with their own `/root/.docker/config.json`, which has no access to this project; the job therefore sets `DOCKER_AUTH_CONFIG` (it has priority over that file) to its own registry credentials, the job token. The app needs neither the MQTT broker nor an LLM key to start (it retries the broker in the background), so no other service is started; `compose-test` covers the system with the broker.
 - **web-image-publish**: runs after `web-image`, `web-service-test`, `web-test` and `web-frontend-test` are green. It pulls `web:<short SHA>` and pushes it again as `web:latest` (on `main`) or as `web:vX.Y.Z` (on a release tag). So `latest` only ever points to an image that passed the tests.
+- **smart-test-agent**: starts on every branch push and uses MCP tools `changed_files`, `list_suites`, `run_suite`, and `read_result` to select tests. A path-based guardrail adds required suites omitted by the LLM; unknown paths and pushes to `main` run every suite, while recognized docs-only changes need no tests. Only fixed suite commands can run; each suite has a 5–10 minute timeout, the job has a 30-minute timeout, and the agent has a 12-tool-call limit. Web dependencies and Chromium are installed only if the web suite is selected. The job log reports changed files, selection reasons, and results; full suite logs and JUnit output are retained as artifacts. If the LLM is unavailable, the agent uses the changed-file diff to choose suites; if diff retrieval fails, it runs all suites. `FAKE_LLM=true` enables deterministic offline selection for development.
 - **compose-test**: starts the whole system with `docker compose up -d --build --wait` (dind), as on a laptop: it writes a throw-away `.env` (user `ci`, the job ID as password, no LLM key), waits until both containers are healthy, checks that `/api/history` answers with `"mqtt":true`, that the broker accepts the user and refuses anonymous clients, then `docker compose down -v`. It runs when `web/**/*`, `broker/docker/**/*` or `docker-compose.yml` change (on branches other than `main`: compared with `main`), on a manual start and on a tag.
 - **web-test**: installs the web application and test dependencies, installs headless Chromium, and runs the unit and integration tests in `web/tests/`. The pip cache and the Chromium download are cached (key: `web/requirements-test.txt`). Runs in every pipeline.
 - **web-frontend-test**: runs the Cypress unit tests of the dashboard page (`web/frontend-tests/`) in the image `cypress/included`; spec output in the log, JUnit report in the merge request. The npm cache is keyed on `package-lock.json`. Runs in every pipeline.
@@ -154,6 +160,7 @@ When the laptop or the kit is not available, set `PICO_RUNNER` to `0` (or stop t
 
 - Runner with Docker-in-Docker (privileged) for the firmware build and the web image, and a runner that can run the Python web-test image.
 - Container Registry enabled in the project (*Settings → General → Visibility*), and a runner that may pull the project image as a service (the docker executor does this with the job token).
+- For LLM selection: configure `LLM_API_KEY` as a masked, unprotected CI/CD variable so feature-branch jobs can access it. If the LLM is unavailable, the agent uses its precomputed changed-file list to select suites; if diff retrieval fails or scope is unknown, it runs all suites.
 - For `test-on-target` only: the self-hosted runner `pico-board` and `PICO_RUNNER` = `1` (see above).
 - GitLab Pages enabled.
 - Non-empty `CHANGELOG.md` in the repository root.

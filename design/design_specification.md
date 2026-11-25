@@ -6,7 +6,7 @@ MCP diagram of the lesson of 27 Oct (already sent to the professor): [Corrected_
 
 ## 1. System in one paragraph
 
-A Raspberry Pi Pico W reads temperature and humidity from an SHT31 sensor and publishes them over MQTT. A web backend subscribes to these messages, keeps the last 100 readings and serves a dashboard. «Get temperature» shows the last reading without any LLM. «Get recommendation» asks the school LLM for advice; the LLM gets the data only through MCP tools that the backend runs for it (use case UC1). A CI agent that chooses which tests to run after a push is planned (use case UC2).
+A Raspberry Pi Pico W reads temperature and humidity from an SHT31 sensor and publishes them over MQTT. A web backend subscribes to these messages, keeps the last 100 readings and serves a dashboard. «Get temperature» shows the last reading without any LLM. «Get recommendation» asks the school LLM for advice; the LLM gets the data only through MCP tools that the backend runs for it (use case UC1). A CI agent selects and runs relevant host-side test suites after branch pushes (use case UC2); deterministic web tests remain a separate gate, and hardware tests remain opt-in.
 
 ## 2. Architecture styles, architectural patterns and design patterns
 
@@ -61,7 +61,8 @@ flowchart TB
     sys -- "asks for a recommendation,<br/>gets tool calls / text [HTTPS]" --> llm
     dev -- "pushes code, manages issues" --> gitlab
     gitlab -- "builds and releases the firmware,<br/>runs the tests on the board" --> sys
-    gitlab -. "CI agent asks the LLM<br/>which tests to run (planned)" .-> llm
+    gitlab --> agent["CI job: MCP test-selection agent<br/>changed paths → selected test suites"]
+    agent --> llm
 ```
 
 ## 4. C4 level 2: Containers
@@ -334,7 +335,8 @@ flowchart LR
     websvc --> publish["<b>web-image-publish</b> (main, tags)<br/>tags the tested image<br/>latest / vX.Y.Z"]
     webtest --> publish
     publish --> reg
-    gl -. "MR !38, in review" .-> agent["<b>smart-test-agent</b> (#42)<br/>chooses the suites, school LLM,<br/>fallback: run all"]
+    gl --> agent["<b>smart-test-agent</b> (#42)<br/>MCP tools + path guardrails,<br/>selects host-side test suites"]
+    agent --> llm["<b>School LLM</b><br/>test-suite selection"]
     build --> release["<b>deploy / pages</b> (tags)<br/>package registry, release, GitLab Pages"]
 ```
 
@@ -350,6 +352,7 @@ The web image is built once per commit, tested as a running service (`web-servic
 | Frontend | HTML + JavaScript, Chart.js 4 |
 | LLM | school LiteLLM (`qwen3.8:27b`), OpenAI-compatible chat completions with tools; Ollama `qwen3.5:9b` offline |
 | Web tests | pytest, Playwright (headless Chromium), fakes for LLM and MCP tools |
+| CI test selection | Python MCP server/client, school LLM, fixed allowlisted suite runner, path-based guardrails and all-suite fallback |
 | Containers / CI | Docker (firmware build image, web image), Docker Compose with two services `mosquitto` + `web` (#40), GitLab CI (Docker-in-Docker runner; self-hosted runner `pico-board` for the on-target tests), GitLab Container Registry (web image, MR !39), Package Registry (`.uf2`), GitLab Pages |
 
 ## 8. Kruchten 4+1 used as a checklist
@@ -385,6 +388,6 @@ Each folder maps to one element of the diagrams, so a reader can go from a box t
 
 - **UC1 without MCP:** the backend already has the last 100 readings. It could compute the statistics and put them into one prompt: one LLM call instead of two or more, no subprocess, no protocol, and the same answer. With MCP the answer takes longer and depends on a shared LLM that is sometimes slow or returns `503`.
 - **When MCP would be worth it:** many data sources or tools, several LLM applications or external agents reusing the same tools, or tools that must stay under the control of their owner (the MCP server decides what is exposed).
-- **UC2 without an agent:** GitLab `rules: changes` already selects jobs by folder, deterministically and for free. An agent adds cost, latency and non-deterministic decisions, so it needs guardrails and a "run everything" fallback.
+- **UC2 without an agent:** GitLab `rules: changes` already selects jobs by folder, deterministically and for free. The agent complements rather than replaces those deterministic gates: `web-test` and `web-frontend-test` still run on every commit, while the agent selects the host-side suites on branch pushes. Unknown paths and every `main` push run all agent-managed suites; only explicitly recognized documentation-only changes can skip them. This is a deliberate trade-off: the agent adds cost, latency and non-deterministic choices, so required suites are enforced from path mappings. If the LLM is unavailable or returns an invalid response, the agent uses its precomputed changed-file list to run required suites; it runs all suites only when diff retrieval fails or the scope is unknown. Web tests intentionally run both in the agent and in the deterministic `web-test` gate before `web-image-publish`.
 - **When the agent would be worth it:** not because the test selection is "smart". A better selection rule (e.g. source file → tests that import it) is still a deterministic algorithm: cheaper, faster and testable. An agent pays off when the sequence of steps is not known in advance and depends on unstructured results at runtime, e.g. reading a failing test log and deciding what to run or check next, or answering a free-text question by choosing which tools to call. In UC2 only the reaction to failures has this property; the selection itself does not.
 - **Why we still do it:** it is the learning goal of the course (MCP, tool loop, agents); we kept it small, read-only and with fallbacks so the app works without the LLM.
