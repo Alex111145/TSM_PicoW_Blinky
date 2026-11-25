@@ -258,16 +258,23 @@ web-test:
       - .cache/pip
       - .cache/ms-playwright
   before_script:
-    - apt-get update && apt-get install -y libatomic1
+    - apt-get update && apt-get install -y --no-install-recommends libatomic1
+    - python -m pip install -r web/requirements-test.txt
   script:
     - cd web
-    - pip install -r requirements-test.txt
     - python -m playwright install --with-deps chromium
-    - pytest tests/ -v --junitxml=web-report.xml
+    - status=0
+    - pytest tests/ -v --junitxml=web-report.xml > web-test.log 2>&1 || status=$?
+    - cat web-test.log
+    - exit "$status"
   artifacts:
     when: always
     reports:
       junit: web/web-report.xml
+    paths:
+      - web/web-report.xml
+      - web/web-test.log
+    expire_in: 1 week
 
 
 # Starts the image pushed by web-image as a service (pulled from the registry by the runner) and calls the API.
@@ -315,9 +322,18 @@ smart-test-agent:
     LLM_MODEL: "qwen3.8:27b"
     LLM_TIMEOUT: "60"
   before_script:
+    - apt-get update && apt-get install -y --no-install-recommends git
     - python -m pip install -r tools/requirements-agent.txt
   script:
+    - git fetch origin "+refs/heads/${CI_DEFAULT_BRANCH}:refs/remotes/origin/${CI_DEFAULT_BRANCH}"
     - python -m tools.test_agent
+  artifacts:
+    when: always
+    reports:
+      junit: test-results/ci-agent/web-report.xml
+    paths:
+      - test-results/ci-agent/
+    expire_in: 1 week
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH'
 

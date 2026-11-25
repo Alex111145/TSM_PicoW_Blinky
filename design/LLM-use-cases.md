@@ -58,7 +58,7 @@ Two use cases, as required: one with simple MCP tool calling and one with an LLM
 1. The pipeline starts the agent with the goal and the list of tools.
 2. The agent reads the list of changed files.
 3. The agent lists the available test suites and decides which ones are affected.
-4. The agent runs the chosen suites one after the other and reads their results.
+4. The agent runs the chosen suites and reads their result metadata.
 5. If a result needs it (e.g. a failing web test after a change in `web/app/`), it can run one more related suite.
 6. The agent writes a final report in the job log: which suites, why, results. The job fails if a suite fails.
 
@@ -69,13 +69,14 @@ Two use cases, as required: one with simple MCP tool calling and one with an LLM
 | `changed_files` | list of files changed by the push (`git diff`) |
 | `list_suites` | test suites of the repository and the folders they cover |
 | `run_suite` | runs one suite from the list (fixed commands only) |
-| `read_result` | status and result metadata for a suite; bounded test logs are kept for the CI report, not sent to the LLM |
+| `read_result` | status and result metadata for a suite; full logs stay in CI artifacts and are not sent to the LLM |
 
 **Guardrails.**
-- At most 8 tool calls, timeout per suite.
+- At most 12 tool calls, timeout per suite.
 - `run_suite` only accepts suite names from `list_suites`; no free shell commands.
+- A trusted path mapping adds any required suites omitted by the LLM; unknown paths and pushes to `main` run all suites. Recognized documentation-only changes can skip suites.
 - If the LLM is not reachable or gives no valid plan: run **all** suites (safe fallback).
-- No secrets or source contents in the prompt; the LLM key is a masked CI/CD variable and only changed paths and test-result metadata are sent.
+- No secrets or source contents in the prompt; `LLM_API_KEY` is a masked, unprotected CI/CD variable and only changed paths and test-result metadata are sent.
 - No memory between pipelines for now (optional in the course, not needed for this use case).
 
 **Note.** Both use cases are deliberate over-engineering for a project of this size, as discussed in the course: see the critical assessment in the design specification.

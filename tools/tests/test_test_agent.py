@@ -1,11 +1,14 @@
 import asyncio
 import json
+import subprocess
+import tempfile
+from pathlib import Path
 
 import pytest
 
 from tools.test_agent import FakeLLM, McpTools, run_agent
 from tools import test_agent_tools
-from tools.test_agent_tools import SUITES, SuiteRunner
+from tools.test_agent_tools import SUITES, SuiteRunner, path_matches
 
 
 class FakeTools:
@@ -81,6 +84,92 @@ def test_failed_suite_result_fails_the_agent_report():
     assert report.passed is False
 
 
+def test_docs_only_change_does_not_run_test_suites():
+    tools = FakeTools(["docs/master_plan.md", "design/design_specification.pdf"])
+    report = asyncio.run(run_agent(tools, FakeLLM()))
+
+    assert report.no_tests_needed is True
+    assert report.passed is True
+    assert report.results == {}
+    assert not any(name == "run_suite" for name, _ in tools.called)
+
+
+def test_guardrail_runs_suite_matching_changed_path_if_llm_omits_it():
+    tools = FakeTools(["web/app/llm.py"])
+
+    def select_agent_tests_only(_settings, messages, _definitions):
+        _ = (_settings, _definitions)
+        tool_messages = [message for message in messages if message.get("role") == "tool"]
+        names = {message.get("name") for message in tool_messages}
+        if not names:
+            return {
+                "tool_calls": [
+                    {
+                        "id": "changed",
+                        "type": "function",
+                        "function": {"name": "changed_files", "arguments": "{}"},
+                    },
+                    {
+                        "id": "suites",
+                        "type": "function",
+                        "function": {"name": "list_suites", "arguments": "{}"},
+                    },
+                ]
+            }
+        if "run_suite" not in names:
+            return {
+                "tool_calls": [
+                    {
+                        "id": "run",
+                        "type": "function",
+                        "function": {
+                            "name": "run_suite",
+                            "arguments": '{"suite_name":"agent-tests"}',
+                        },
+                    }
+                ]
+            }
+        if "read_result" not in names:
+            return {
+                "tool_calls": [
+                    {
+                        "id": "read",
+                        "type": "function",
+                        "function": {
+                            "name": "read_result",
+                            "arguments": '{"run_id":"run-agent-tests"}',
+                        },
+                    }
+                ]
+            }
+        return {"content": "Only agent-tests are needed."}
+
+    report = asyncio.run(run_agent(tools, select_agent_tests_only))
+
+    assert set(report.results) == {"agent-tests", "web"}
+    assert "Required suites added by guardrail: web" in report.reason
+
+
+def test_main_branch_runs_all_suites_even_for_web_change():
+    tools = FakeTools(["web/app/main.py"])
+    report = asyncio.run(
+        run_agent(
+            tools,
+            FakeLLM(),
+            settings={"branch": "main", "default_branch": "main"},
+        )
+    )
+
+    assert set(report.results) == {suite.name for suite in SUITES}
+
+
+def test_unmapped_non_documentation_path_runs_all_suites():
+    tools = FakeTools(["cicd/Dockerfile"])
+    report = asyncio.run(run_agent(tools, FakeLLM()))
+
+    assert set(report.results) == {suite.name for suite in SUITES}
+
+
 def test_llm_failure_falls_back_to_every_registered_suite():
     tools = FakeTools(["web/app/main.py"])
 
@@ -138,7 +227,7 @@ def test_changed_files_uses_gitlab_before_and_current_commit(monkeypatch):
     monkeypatch.setenv("CI_COMMIT_SHA", after)
     commands = []
 
-    def fake_git(args):
+    def fake_git(args, *_):
         commands.append(args)
         return b"web/index.html\0firmware/src/main.c\0"
 
@@ -155,7 +244,7 @@ def test_first_push_compares_to_default_branch(monkeypatch):
     monkeypatch.setenv("CI_COMMIT_SHA", "b" * 40)
     commands = []
 
-    def fake_git(args):
+    def fake_git(args, *_):
         commands.append(args)
         return b"web/app/main.py\0"
 
@@ -166,6 +255,50 @@ def test_first_push_compares_to_default_branch(monkeypatch):
         ["rev-parse", "--verify", "refs/remotes/origin/main"],
         ["diff", "--name-only", "-z", "refs/remotes/origin/main...b" + "b" * 39],
     ]
+
+
+def test_changed_files_uses_real_temporary_git_repository(monkeypatch):
+    with tempfile.TemporaryDirectory() as temporary_directory:
+        repo = Path(temporary_directory)
+        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True)
+        subprocess.run(["git", "config", "user.name", "CI Agent Test"], cwd=repo, check=True)
+        subprocess.run(
+            ["git", "config", "user.email", "ci-agent-test@example.invalid"],
+            cwd=repo,
+            check=True,
+        )
+        changed_file = repo / "web" / "app.py"
+        changed_file.parent.mkdir()
+        changed_file.write_text("first\n", encoding="utf-8")
+        subprocess.run(["git", "add", "."], cwd=repo, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "initial"], cwd=repo, check=True)
+        before = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=repo, text=True
+        ).strip()
+        changed_file.write_text("second\n", encoding="utf-8")
+        subprocess.run(["git", "commit", "-q", "-am", "change web"], cwd=repo, check=True)
+        after = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=repo, text=True
+        ).strip()
+
+        monkeypatch.setenv("CI_COMMIT_BEFORE_SHA", before)
+        monkeypatch.setenv("CI_COMMIT_SHA", after)
+
+        assert test_agent_tools.get_changed_files(repo) == ["web/app.py"]
+
+
+@pytest.mark.parametrize(
+    ("path", "pattern", "expected"),
+    [
+        ("web/app/main.py", "web/**", True),
+        ("web/index.html", "web/**", True),
+        ("firmware/src/main.c", "web/**", False),
+        ("tools/tests/test_agent.py", "tools/tests/**", True),
+        ("tools/test_agent.py", "tools/tests/**", False),
+    ],
+)
+def test_path_matches(path, pattern, expected):
+    assert path_matches(path, pattern) is expected
 
 
 def test_mcp_server_exposes_only_four_read_and_test_tools():

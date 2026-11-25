@@ -16,14 +16,15 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from tools.test_agent_tools import (
+    ARTIFACT_DIR,
     ROOT,
-    SECRET_ENV_VARS,
     SUITES,
     SuiteRunner,
     get_changed_files,
+    path_matches,
 )
 
-MAX_STEPS = 8
+MAX_STEPS = 12
 SYSTEM_PROMPT = """You are a CI test-selection agent. Choose the smallest safe set of suites
 affected by the changed file paths. Use changed_files and list_suites before deciding.
 Run only named suites using run_suite, then inspect every run with read_result.
@@ -34,6 +35,18 @@ unless read_result confirms it."""
 USER_PROMPT = "Inspect this push and select and run the relevant test suites."
 ALLOWED_TOOLS = {"changed_files", "list_suites", "run_suite", "read_result"}
 _FAKE_CALL_IDS = itertools.count(1)
+MCP_ENV_VARS = (
+    "PATH",
+    "HOME",
+    "TMPDIR",
+    "LANG",
+    "LC_ALL",
+    "CI_COMMIT_SHA",
+    "CI_COMMIT_BEFORE_SHA",
+    "CI_PIPELINE_SOURCE",
+    "CI_DEFAULT_BRANCH",
+    "CI_COMMIT_BRANCH",
+)
 
 
 class ToolClient(Protocol):
@@ -56,9 +69,11 @@ class McpTools:
         self._tools: list[Any] = []
 
     async def start(self, stack: AsyncExitStack) -> None:
-        tool_env = os.environ.copy()
-        for secret_name in SECRET_ENV_VARS:
-            tool_env.pop(secret_name, None)
+        tool_env = {
+            name: value
+            for name in MCP_ENV_VARS
+            if (value := os.environ.get(name)) is not None
+        }
         params = StdioServerParameters(
             command=sys.executable,
             args=["-m", "tools.test_agent_tools"],
@@ -137,9 +152,9 @@ class FakeLLM:
         self.reason = ""
 
     def __call__(
-        self, _settings: dict[str, Any], messages: list[dict[str, Any]], _tools: list[dict[str, Any]]
+        self, settings: dict[str, Any], messages: list[dict[str, Any]], _tools: list[dict[str, Any]]
     ) -> dict[str, Any]:
-        _ = (_settings, _tools)
+        _ = _tools
         tool_messages = [message for message in messages if message.get("role") == "tool"]
         seen = {message.get("name") for message in tool_messages}
 
@@ -154,17 +169,19 @@ class FakeLLM:
         if "run_suite" not in seen:
             changed = _tool_value(tool_messages, "changed_files")
             suites = _tool_value(tool_messages, "list_suites")
-            selected = [
-                suite["name"]
-                for suite in suites
-                if any(_path_matches(path, pattern) for path in changed for pattern in suite["paths"])
-            ]
-            if not selected:
-                selected = [suite["name"] for suite in suites]
-                self.reason = "No changed path matched a suite, so all suites were selected."
-            else:
+            selected = sorted(
+                _required_suites(
+                    changed,
+                    suites,
+                    branch=settings.get("branch"),
+                    default_branch=settings.get("default_branch"),
+                )
+            )
+            if selected:
                 self.reason = "Selected suites whose declared paths match the changed files."
-            return {"tool_calls": [_tool_call("run_suite", {"suite_name": name}) for name in selected]}
+                return {"tool_calls": [_tool_call("run_suite", {"suite_name": name}) for name in selected]}
+            self.reason = "Only recognized documentation files changed; no test suites are needed."
+            return {"content": self.reason}
 
         run_results = [
             _decode_json(message["content"])
@@ -176,10 +193,26 @@ class FakeLLM:
             for message in tool_messages
             if message.get("name") == "read_result"
         }
-        unread = [result["run_id"] for result in run_results if result["run_id"] not in read_results]
+        unread = [
+            result["run_id"]
+            for result in run_results
+            if result["run_id"] not in read_results
+        ]
         if unread:
             return {"tool_calls": [_tool_call("read_result", {"run_id": run_id}) for run_id in unread]}
 
+        if not run_results:
+            changed = _tool_value(tool_messages, "changed_files")
+            suites = _tool_value(tool_messages, "list_suites")
+            selected = _required_suites(changed, suites)
+            if selected:
+                return {
+                    "tool_calls": [
+                        _tool_call("run_suite", {"suite_name": name})
+                        for name in sorted(selected)
+                    ]
+                }
+            self.reason = "Only recognized documentation files changed; no test suites are needed."
         return {"content": self.reason or "All results were inspected."}
 
 
@@ -214,9 +247,43 @@ def _llm_safe_tool_content(name: str, content: str) -> str:
     return json.dumps(safe_result)
 
 
-def _path_matches(path: str, pattern: str) -> bool:
-    prefix = pattern.removesuffix("**")
-    return path == prefix.rstrip("/") or path.startswith(prefix)
+NON_TEST_PATHS = ("docs/**", "design/**")
+
+
+def _is_documentation_path(path: str) -> bool:
+    if any(path_matches(path, pattern) for pattern in NON_TEST_PATHS):
+        return True
+    return "/" not in path and path.lower().endswith((".md", ".pdf", ".html"))
+
+
+def _required_suites(
+    changed_files: list[str],
+    suites: list[dict[str, Any]],
+    branch: str | None = None,
+    default_branch: str | None = None,
+) -> set[str]:
+    suite_names = {suite["name"] for suite in suites}
+    if default_branch and branch == default_branch:
+        return suite_names
+    if not changed_files:
+        raise ValueError("changed file list is empty; test scope is unknown")
+
+    required: set[str] = set()
+    unknown_paths: list[str] = []
+    for path in changed_files:
+        matches = {
+            suite["name"]
+            for suite in suites
+            if any(path_matches(path, pattern) for pattern in suite.get("paths", []))
+        }
+        if matches:
+            required.update(matches)
+        elif not _is_documentation_path(path):
+            unknown_paths.append(path)
+
+    if unknown_paths:
+        return suite_names
+    return required
 
 
 @dataclass
@@ -225,10 +292,15 @@ class AgentReport:
     reason: str = ""
     results: dict[str, dict[str, Any]] = field(default_factory=dict)
     fallback: bool = False
+    no_tests_needed: bool = False
 
     @property
     def passed(self) -> bool:
-        return all(result.get("status") == "passed" for result in self.results.values())
+        return (
+            self.no_tests_needed
+            or bool(self.results)
+            and all(result.get("status") == "passed" for result in self.results.values())
+        )
 
 
 async def _read_suite_catalog(tools: ToolClient) -> list[dict[str, Any]]:
@@ -280,6 +352,8 @@ async def run_agent(
     ask: AskFunction,
     settings: dict[str, Any] | None = None,
     max_steps: int = MAX_STEPS,
+    branch: str | None = None,
+    default_branch: str | None = None,
 ) -> AgentReport:
     settings = settings or {}
     messages = [
@@ -288,6 +362,7 @@ async def run_agent(
     ]
     changed: list[str] | None = None
     suites_listed = False
+    suite_catalog: list[dict[str, Any]] = []
     completed_runs: dict[str, str] = {}
     result_reads: set[str] = set()
     result_data: dict[str, dict[str, Any]] = {}
@@ -299,16 +374,46 @@ async def run_agent(
             calls = message.get("tool_calls") or []
             if not calls:
                 reason = (message.get("content") or "").strip()
-                if not changed or not suites_listed or not completed_runs or not reason:
+                if changed is None or not suites_listed or not reason:
                     raise ValueError("LLM returned an incomplete test plan")
                 if set(completed_runs.values()) - result_reads:
                     raise ValueError("LLM finished without reading every test result")
+
+                required = _required_suites(
+                    changed,
+                    suite_catalog,
+                    branch=branch or os.environ.get("CI_COMMIT_BRANCH"),
+                    default_branch=default_branch or os.environ.get("CI_DEFAULT_BRANCH"),
+                )
+                missing = required - completed_runs.keys()
+                for suite_name in sorted(missing):
+                    run = json.loads(await tools.call("run_suite", {"suite_name": suite_name}))
+                    run_id = run.get("run_id")
+                    if not run_id:
+                        raise ValueError(f"run_suite returned no run ID for {suite_name}")
+                    completed_runs[suite_name] = run_id
+                    result = json.loads(await tools.call("read_result", {"run_id": run_id}))
+                    if result.get("status") not in {"passed", "failed"}:
+                        raise ValueError("read_result returned an invalid status")
+                    result_reads.add(run_id)
+                    result_data[run_id] = result
+                if missing:
+                    reason += (
+                        " Required suites added by guardrail: "
+                        + ", ".join(sorted(missing))
+                        + "."
+                    )
 
                 results = {
                     suite_name: result_data[run_id]
                     for suite_name, run_id in completed_runs.items()
                 }
-                return AgentReport(changed_files=changed, reason=reason, results=results)
+                return AgentReport(
+                    changed_files=changed,
+                    reason=reason,
+                    results=results,
+                    no_tests_needed=not required and not completed_runs,
+                )
 
             if not isinstance(calls, list) or steps + len(calls) > max_steps:
                 raise ValueError(f"agent exceeded the {max_steps}-step tool limit")
@@ -349,6 +454,7 @@ async def run_agent(
                     listed = json.loads(content)
                     if not isinstance(listed, list) or not listed:
                         raise ValueError("list_suites returned no suites")
+                    suite_catalog = listed
                     suites_listed = True
                 elif name == "run_suite":
                     run = json.loads(content)
@@ -369,7 +475,9 @@ async def run_agent(
         raise ValueError(f"agent exceeded the {max_steps}-step tool limit")
     except Exception as exc:
         detail = f"{type(exc).__name__}: {exc}"
-        return await _fallback_all(tools, detail, changed, completed_runs)
+        return await _fallback_all(
+            tools, detail, changed, completed_runs
+        )
 
 
 def _settings_from_env() -> dict[str, Any]:
@@ -380,6 +488,8 @@ def _settings_from_env() -> dict[str, Any]:
         "model": os.environ.get("LLM_MODEL", "qwen3.8:27b"),
         "api_key": os.environ.get("LLM_API_KEY", ""),
         "timeout": float(os.environ.get("LLM_TIMEOUT", "60")),
+        "branch": os.environ.get("CI_COMMIT_BRANCH"),
+        "default_branch": os.environ.get("CI_DEFAULT_BRANCH"),
     }
 
 
@@ -419,6 +529,10 @@ async def _run_pipeline_agent() -> AgentReport:
 
 
 def main() -> int:
+    ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
+    junit_report = ARTIFACT_DIR / "web-report.xml"
+    if not junit_report.exists():
+        junit_report.write_text("<testsuites />\n", encoding="utf-8")
     try:
         report = asyncio.run(_run_pipeline_agent())
     except Exception as exc:
