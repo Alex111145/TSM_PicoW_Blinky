@@ -20,12 +20,12 @@ We use no mock with preset expectations: in our tests it is clearer to check the
 
 ### 1. «Get temperature» shows the last reading
 
-- **Purpose:** after a click on «Get temperature» the page calls `GET /misure` once and shows the last reading rounded (`22.5 °C · 45 %`); nothing is fetched before the click.
+- **Purpose:** after a click on «Get temperature» the page calls `GET /misure` once and shows the last reading rounded (`22.5 °C · 45 %`); nothing is fetched before the click; the button is disabled while the request runs. A second test checks the error case: if `/misure` fails, the page shows «not available» and the button works again.
 - **Type:** unit test of the frontend (Cypress). The page runs in a real browser, but without the backend.
-- **Test double:** **Sinon stub** on `window.fetch` that answers per URL with fixed JSON; **fake** Chart.js (`cy.intercept` on the CDN).
+- **Test double:** **Sinon stub** on `window.fetch` that answers per URL with fixed JSON (`/misure` after 300 ms, or a network error in the second test); **fake** Chart.js (`cy.intercept` on the CDN).
   - Why a stub: the unit under test is the page's code (button handler, rounding, text). A stub cuts it off from the backend, so the test is fast, does not depend on readings and fails only if the page is wrong. The stub also records the calls, so the test can check that `/misure` is called only after the click.
   - Why a fake chart: the real Chart.js would be loaded from the internet and draw on a canvas, which this test does not check.
-- **Link:** [`frontend-tests/cypress/e2e/dashboard_unit.cy.js`](frontend-tests/cypress/e2e/dashboard_unit.cy.js), `describe('«Get temperature» button')`, test «shows the last reading from GET /misure».
+- **Link:** [`frontend-tests/cypress/e2e/dashboard_unit.cy.js`](frontend-tests/cypress/e2e/dashboard_unit.cy.js), `describe('«Get temperature» button')`, tests «shows the last reading from GET /misure» and «shows "not available" when GET /misure fails».
 
 ### 2. «Get recommendation» calls the backend once and shows the answer
 
@@ -36,10 +36,10 @@ We use no mock with preset expectations: in our tests it is clearer to check the
   - Why a delayed stub: the real answer comes from the LLM and takes seconds and is different every time. The fixed, delayed answer makes the «waiting» state visible and the text predictable.
 - **Link:** [`frontend-tests/cypress/e2e/dashboard_unit.cy.js`](frontend-tests/cypress/e2e/dashboard_unit.cy.js), `describe('«Get recommendation» button')`, test «calls the backend once per click and shows text and source».
 
-### 3. End-to-end: page, server and recommendation together
+### 3. Integration: page, server and recommendation together
 
-- **Purpose:** key feature through all layers: the real backend serves the real page in a headless browser; «Get recommendation» runs the tool loop and the text appears, «Get temperature» shows the reading served by `/misure` (`22.5 °C`).
-- **Type:** end-to-end (Playwright, headless Chromium).
+- **Purpose:** key feature across frontend and backend: the real backend serves the real page in a headless browser; «Get recommendation» runs the tool loop and the text appears, «Get temperature» shows the reading served by `/misure` (`22.5 °C`).
+- **Type:** integration test, frontend ↔ backend (Playwright, headless Chromium). Not end-to-end: the LLM and the MCP tools are replaced. The file keeps its old name `test_e2e_recommendation.py`.
 - **Test double:** **stub** for the LLM (`fake_llm`) and **fake** MCP tools (`FakeTools`); the readings are put into a real `Store` (no broker).
   - Why: everything we wrote is real (page, HTTP API, store, tool loop). Only the external systems are replaced: the school LLM is slow, needs a key and answers differently each time, and the broker would need the board.
 - **Link:** [`tests/test_e2e_recommendation.py`](tests/test_e2e_recommendation.py#L40), `test_click_get_recommendation_shows_text`.
@@ -61,7 +61,7 @@ Backend tests (Python 3.12):
 
 ```
 pip install -r web/requirements-test.txt
-python -m playwright install chromium     # once, for test 3
+python -m playwright install chromium     # once, for test 3 (browser)
 python -m pytest web/tests -v
 ```
 

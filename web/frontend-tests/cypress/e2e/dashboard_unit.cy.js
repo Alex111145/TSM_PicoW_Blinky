@@ -25,8 +25,10 @@ describe('«Get temperature» button', () => {
     cy.visit('/index.html', {
       onBeforeLoad(win) {
         // Stub: the page's fetch never reaches a server; the stub answers with fixed data per URL.
-        cy.stub(win, 'fetch').as('fetch').callsFake(url =>
-          Promise.resolve(json(win, url === '/misure' ? READINGS : HISTORY)));
+        // /misure answers after 300 ms, so the test can see the button locked while the request runs.
+        cy.stub(win, 'fetch').as('fetch').callsFake(url => url === '/misure'
+          ? new Promise(resolve => setTimeout(() => resolve(json(win, READINGS)), 300))
+          : Promise.resolve(json(win, HISTORY)));
       },
     });
 
@@ -37,10 +39,28 @@ describe('«Get temperature» button', () => {
 
     cy.get('#nowbtn').click();
 
+    cy.get('#nowbtn').should('be.disabled');  // locked while /misure runs
     cy.get('#now').should('have.text', '22.5 °C · 45 %');  // last reading, rounded like on the page
     cy.get('#nowmeta').should('contain', 'measured');
     cy.get('@fetch').should('have.been.calledWith', '/misure');
-    cy.get('#nowbtn').should('not.be.disabled');
+    cy.get('#nowbtn').should('not.be.disabled');  // unlocked again after the answer
+  });
+
+  it('shows "not available" when GET /misure fails (fetch replaced by a Sinon stub)', () => {
+    cy.visit('/index.html', {
+      onBeforeLoad(win) {
+        // Stub: /misure fails like an unreachable server, /api/history answers normally.
+        cy.stub(win, 'fetch').as('fetch').callsFake(url => url === '/misure'
+          ? Promise.reject(new win.TypeError('Failed to fetch'))
+          : Promise.resolve(json(win, HISTORY)));
+      },
+    });
+
+    cy.get('#nowbtn').click();
+
+    cy.get('#now').should('have.text', 'not available');
+    cy.get('#nowmeta').should('have.text', '');
+    cy.get('#nowbtn').should('not.be.disabled');  // the user can try again
   });
 });
 

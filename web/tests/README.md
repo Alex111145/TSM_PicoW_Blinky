@@ -8,7 +8,7 @@ pytest tests for the web app, MCP part (ticket T26); more backend tests for #18:
 |---|---|---|---|
 | **Unit** | `test_unit_tool_loop.py` | the orchestrator (tool loop in `app/llm.py`) | LLM, MCP tools |
 | **Integration** | `test_integration_mcp.py` | MCP client + MCP server (subprocess, stdio): `tools/list`, `tools/call`, limit of 100 readings | — (no LLM involved) |
-| **End-to-end** | `test_e2e_recommendation.py` | server, page, browser (Playwright, headless Chromium): click «Get recommendation» → text appears; click «Get temperature» → reading appears | LLM, MCP tools |
+| **Integration (frontend ↔ backend)** | `test_e2e_recommendation.py` | server, page, browser (Playwright, headless Chromium): click «Get recommendation» → text appears; click «Get temperature» → reading appears | LLM, MCP tools |
 
 Unit tests:
 
@@ -20,11 +20,11 @@ Unit tests:
 
 ```
 pip install -r web/requirements-test.txt
-python -m playwright install chromium     # once, for the end-to-end test
+python -m playwright install chromium     # once, for the browser test (test_e2e_recommendation.py)
 python -m pytest web/tests -v
 ```
 
-Takes ≈10 s. Without Playwright the end-to-end test is skipped, the others still run.
+Takes ≈10 s. Without Playwright the browser test is skipped, the others still run.
 
 ## In CI
 
