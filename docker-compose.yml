@@ -1,7 +1,7 @@
 # docker compose up --build   → dashboard on http://localhost:8080, broker on port 1883 for the Pico
 services:
   mosquitto:
-    image: eclipse-mosquitto:2
+    image: eclipse-mosquitto:2.0.20
     ports:
       - "1883:1883"  # the Pico connects from the LAN
     environment:

@@ -231,11 +231,34 @@ test-on-target:
     - cd firmware
     - cmake --preset Test
     - cmake --build --preset app-test
-    - ctest --test-dir build/Test --output-on-failure --verbose
+    - ctest --test-dir build/Test --output-on-failure --verbose --output-junit junit-target.xml
   artifacts:
     when: always
+    reports:
+      junit: firmware/build/Test/junit-target.xml
     paths:
       - firmware/build/Test/Testing/
+      - firmware/build/Test/junit-target.xml
+    expire_in: 1 week
+
+firmware-host-test:
+  extends: .rules-firmware
+  stage: test
+  image: ubuntu:24.04
+  needs: []
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends cmake ninja-build gcc g++ git ca-certificates
+  script:
+    - cd firmware
+    - cmake --preset HostTest
+    - cmake --build --preset host-test
+    - ctest --test-dir build/HostTest --output-on-failure --output-junit junit-host.xml
+  artifacts:
+    when: always
+    reports:
+      junit: firmware/build/HostTest/junit-host.xml
+    paths:
+      - firmware/build/HostTest/junit-host.xml
     expire_in: 1 week
 
 
