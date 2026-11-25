@@ -1,5 +1,7 @@
 # CI strategy: trunk-based development
 
+> **In short:** we chose trunk-based development. We are three people with one product and two weeks left, so a `develop` branch and release branches would only add merges. Each issue gets a branch that lives a few days and goes into `main` through a reviewed MR with a green pipeline. Releases are tags on `main`.
+
 Adopted on **24 November 2026** (lesson on CI/CD strategies). Valid for the rest of the project.
 
 ## Choice
