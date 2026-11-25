@@ -21,6 +21,16 @@ class FakeTools:
         return '{"temperature_assessment": "comfortable", "advice": "No action needed."}'
 
 
+class StubClock:
+    """Stub for time.time: returns the time the test sets, so averages and timestamps are exact."""
+
+    def __init__(self, t=1_000_000.0):
+        self.t = t
+
+    def __call__(self):
+        return self.t
+
+
 def fake_llm(settings, messages, tools):
     """No real LLM: asks for a tool first, answers once the tool result is back."""
     if messages[-1]["role"] == "tool":

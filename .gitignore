@@ -15,6 +15,7 @@ CMakeFiles/
 # --- Python ---
 __pycache__/
 .pytest_cache/
+test-results/
 venv/
 .venv/
 *.pyc
