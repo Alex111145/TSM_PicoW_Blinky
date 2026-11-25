@@ -4,7 +4,7 @@ Test cases of the web app (dashboard page + FastAPI backend), ticket #18. For ea
 
 The course asks for 2 frontend unit tests with Cypress and test doubles, and 1 integration or end-to-end test of a key feature. They are tests 1 to 3. The backend tests (4 to 9) were written before and cover the parts the page depends on.
 
-All tests run in GitLab CI on every push that changes `web/` (jobs `web-frontend-test` and `web-test`, JUnit report in the merge request). None of them needs a broker, the school LLM or a key.
+All tests run in GitLab CI on every commit, on every branch, also when `web/` did not change (jobs `web-frontend-test` and `web-test`, JUnit report in the merge request). The two jobs need no Docker-in-Docker and take about a minute each, in parallel to the other jobs. The web image and compose jobs still run only when `web/` changes. None of them needs a broker, the school LLM or a key.
 
 ## Test doubles used
 

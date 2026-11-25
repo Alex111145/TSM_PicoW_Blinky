@@ -28,4 +28,4 @@ Takes ≈10 s. Without Playwright the browser test is skipped, the others still 
 
 ## In CI
 
-GitLab runs these tests in the `web-test` job when `web/**/*` changes (on branches other than `main`: compared with `main`), on a manual start and on a tag. The job installs `libatomic1` (required by Playwright's Node driver in the slim Python image) and the test requirements, then runs `python -m playwright install --with-deps chromium` to install Chromium and its Linux dependencies before running pytest. No secrets are needed: there is no LLM key in the tests.
+GitLab runs these tests in the `web-test` job on every commit (every branch and tag, also on a manual start). The job installs `libatomic1` (required by Playwright's Node driver in the slim Python image) and the test requirements, then runs `python -m playwright install --with-deps chromium` to install Chromium and its Linux dependencies before running pytest. No secrets are needed: there is no LLM key in the tests.

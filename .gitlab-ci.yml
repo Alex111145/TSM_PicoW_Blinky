@@ -240,8 +240,9 @@ test-on-target:
 
 
 # Web tests (unit and integration, one of them in headless Chromium).
+# No rules: the web tests run on every commit (course requirement, see web/web-tests.md). They need no
+# Docker-in-Docker and run in parallel to the other jobs; the image and compose jobs keep .rules-web.
 web-test:
-  extends: .rules-web
   stage: test
   image: python:3.12-slim
   needs: []
@@ -303,8 +304,8 @@ web-service-test:
     - grep -q '"mqtt"' history.json
 
 # Frontend unit tests of the dashboard page with Cypress (Sinon stubs and spies, no backend), see web/web-tests.md.
+# No rules: runs on every commit, like web-test.
 web-frontend-test:
-  extends: .rules-web
   stage: test
   image:
     name: cypress/included:16.3.0  # Node + Cypress + browsers, same Cypress version as web/frontend-tests/package.json
