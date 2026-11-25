@@ -3,6 +3,27 @@
 All notable changes to this project are documented in this file.
 Versions before 0.2.1 were not tracked here.
 
+## [1.0.0] - 2026-12-05
+
+### Added
+- Web application (FastAPI) that receives the SHT3x readings over MQTT, keeps the last 100 values, shows them as a chart and gives a recommendation from the school LLM. The LLM reads the data through an MCP server (tool loop); without the LLM a rule-based recommendation is shown.
+- Docker image for the web application and Docker Compose setup with two services (`mosquitto` broker with authentication and `web`), both with healthchecks.
+- Web tests: pytest unit tests with test doubles, Cypress unit tests of the dashboard page (stubs and spies), integration test frontend ↔ backend with Playwright; overview in `web/web-tests.md`.
+- On-target firmware tests (Unity, CTest, J-Link) on a self-hosted runner, enabled with the CI/CD variable `PICO_RUNNER`.
+- CI: web image built with Docker-in-Docker and pushed to the GitLab Container Registry (`web:latest` on `main`, `web:vX.Y.Z` on tags), tested as a GitLab service, `compose-test` of the whole system, commit-message check, job templates and `workflow` rules.
+- CI: smart test-selection agent (`smart-test-agent`) that chooses the test suites of a push through MCP tools and the school LLM, with path guardrails and a fallback.
+- Design specification (C4 levels 1–3, deployment, 4+1 checklist, LLM use cases), branching strategy (`ci-strategy.md`) and Planning Poker retrospective.
+
+### Changed
+- Firmware publishes JSON on `pico/sensor/...`, reconnects WiFi and MQTT and has a hardware watchdog.
+- File-based CI jobs compare feature branches with `main` (`compare_to`), so a new branch does not start every job.
+- Merge requests use a merge commit with the MR title and the closed issues.
+
+### Fixed
+- Broker configuration: deprecated options and password file permissions.
+- MQTT topic of the web application.
+- Recurring `test-on-target` timeouts on the runner PC (USB selective suspend).
+
 ## [0.2.1] - 2026-10-25
 
 ### Added
