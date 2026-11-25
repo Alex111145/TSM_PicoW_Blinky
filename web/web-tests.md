@@ -10,9 +10,9 @@ All tests run in GitLab CI on every push that changes `web/` (jobs `web-frontend
 
 | Double | What it does | Where |
 |---|---|---|
-| **Stub** | gives fixed answers, the test checks the result | `cy.stub(win, 'fetch')` (Sinon), `cy.intercept(..., { body })`, `fake_llm` |
-| **Spy** | lets the real call through and records it, the test checks the calls | `cy.spy(win, 'fetch')` (Sinon) |
-| **Fake** | a simple working replacement of a real component | fake Chart.js, `FakeTools` (MCP client), `FakeClock`, `FakeMqttClient` |
+| **Stub** | gives answers the test sets, the test checks the result | `cy.stub(win, 'fetch')` (Sinon), `cy.intercept(..., { body })`, `fake_llm`, `StubClock` (time source) |
+| **Spy** | records the calls, the test checks them afterwards | `cy.spy(win, 'fetch')` (Sinon, lets the real call through), `SpyMqttClient` (replaces paho, records connect and subscribe) |
+| **Fake** | a simple working replacement of a real component | fake Chart.js, `FakeTools` (MCP client with one tool) |
 
 We use no mock with preset expectations: in our tests it is clearer to check the recorded calls of a spy or fake afterwards.
 
@@ -50,10 +50,10 @@ We use no mock with preset expectations: in our tests it is clearer to check the
 |---|---|---|---|---|
 | 4 | tool loop: tool call, then final answer; first prompt without readings; stops after 5 LLM calls; LLM down → rule-based text | unit | stub `fake_llm` + fake `FakeTools`: the orchestrator alone, no network | [`test_unit_tool_loop.py`](tests/test_unit_tool_loop.py) |
 | 5 | MCP client and MCP server: `tools/list`, `tools/call`, limit of 100 readings | integration | none: real server as subprocess over stdio, readings in a temporary file | [`test_integration_mcp.py`](tests/test_integration_mcp.py#L12) |
-| 6 | `parse_payload`: firmware payloads, number as text, invalid messages ignored | unit | none: a pure function | [`test_unit_payload.py`](tests/test_unit_payload.py) |
-| 7 | `Store`: pairing of temperature and humidity, only the last 100 readings, 10-min average | unit | fake `FakeClock`: timestamps and periods are exact without waiting 10 minutes | [`test_unit_store.py`](tests/test_unit_store.py) |
-| 8 | `load_settings`: environment over files, later file wins, empty value = default, types | unit | stub: the environment is a plain dict and the env files are temporary files, so the real `.env` with the key is never read | [`test_unit_settings.py`](tests/test_unit_settings.py) |
-| 9 | data path: MQTT message → `parse_payload` → `Store` → `GET /misure` and `/api/history`; readings survive a restart (state file); old or broken files | integration | fake `FakeMqttClient` instead of paho: no broker, the test calls the callbacks like paho would; `FakeClock` | [`test_integration_data_path.py`](tests/test_integration_data_path.py#L47) |
+| 6 | `parse_payload`: firmware payloads, number as text, invalid messages ignored (also `NaN`, infinity, `true`) | unit | none: a pure function | [`test_unit_payload.py`](tests/test_unit_payload.py) |
+| 7 | `Store`: pairing of temperature and humidity, only the last 100 readings, 10-min average | unit | stub `StubClock`: timestamps and periods are exact without waiting 10 minutes | [`test_unit_store.py`](tests/test_unit_store.py) |
+| 8 | `load_settings`: environment over files, later file wins, empty value = default, types | unit | none: the environment is passed as a plain dict and the env files are temporary files, so the real environment and `.env` with the key are never read | [`test_unit_settings.py`](tests/test_unit_settings.py) |
+| 9 | data path: MQTT message → `parse_payload` → `Store` → `GET /misure` and `/api/history`; readings survive a restart (state file); history older than 48 h dropped (boundary kept), broken files | integration | spy `SpyMqttClient` instead of paho: no broker, the test checks host, credentials and subscription and calls the callbacks like paho would; stub `StubClock` | [`test_integration_data_path.py`](tests/test_integration_data_path.py#L47) |
 
 ## Run locally
 

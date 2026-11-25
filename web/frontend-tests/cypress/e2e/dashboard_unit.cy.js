@@ -30,7 +30,9 @@ describe('«Get temperature» button', () => {
       },
     });
 
-    cy.get('#now').should('have.text', '–');  // nothing is fetched before the click
+    // the page has started (first poll of /api/history), but /misure is not fetched before the click
+    cy.get('@fetch').should('have.been.calledWith', '/api/history');
+    cy.get('#now').should('have.text', '–');
     cy.get('@fetch').should('not.have.been.calledWith', '/misure');
 
     cy.get('#nowbtn').click();

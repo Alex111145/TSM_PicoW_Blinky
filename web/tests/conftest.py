@@ -21,8 +21,8 @@ class FakeTools:
         return '{"temperature_assessment": "comfortable", "advice": "No action needed."}'
 
 
-class FakeClock:
-    """Stands in for time.time: the test sets the time, so averages and timestamps are exact."""
+class StubClock:
+    """Stub for time.time: returns the time the test sets, so averages and timestamps are exact."""
 
     def __init__(self, t=1_000_000.0):
         self.t = t

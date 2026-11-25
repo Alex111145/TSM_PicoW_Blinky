@@ -1,11 +1,11 @@
 """Unit tests: the Store alone (pairing, limit of 100 readings, 10-min averages), with a fake clock. No file, no MQTT."""
-from conftest import FakeClock
+from conftest import StubClock
 
 from app.store import MISURE_MAX, PERIOD_S, Store
 
 
 def test_temperature_and_humidity_are_paired():
-    clock = FakeClock()
+    clock = StubClock()
     store = Store(clock=clock)
 
     store.add({"temperature": 22.5})
@@ -17,7 +17,7 @@ def test_temperature_and_humidity_are_paired():
 
 
 def test_only_the_last_100_readings_are_kept():
-    store = Store(clock=FakeClock())
+    store = Store(clock=StubClock())
     for i in range(MISURE_MAX + 50):
         store.add({"temperature": float(i)})
         store.add({"humidity": 40.0})
@@ -29,7 +29,7 @@ def test_only_the_last_100_readings_are_kept():
 
 
 def test_aggregate_adds_the_average_of_the_period():
-    clock = FakeClock()
+    clock = StubClock()
     store = Store(clock=clock)
     store.add({"temperature": 20.0})
     store.add({"humidity": 40.0})
@@ -45,7 +45,7 @@ def test_aggregate_adds_the_average_of_the_period():
 
 
 def test_aggregate_without_readings_adds_no_point():
-    store = Store(clock=FakeClock())
+    store = Store(clock=StubClock())
     first_update = store.next_update
 
     store.aggregate()
