@@ -28,6 +28,7 @@ def test_number_as_text_is_converted():
     b'{"temperature": "nan"}',     # also as text
     b'{"humidity": "inf"}',
     b'{"humidity": true}',         # a boolean is not a reading (float(True) would be 1.0)
+    b'{"temperature": 1' + b'0' * 400 + b'}',  # integer too big for a float (OverflowError)
 ])
 def test_invalid_payload_is_ignored(raw):
     assert parse_payload(raw) == {}

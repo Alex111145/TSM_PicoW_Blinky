@@ -19,7 +19,7 @@ def parse_payload(raw):
     try:
         payload = json.loads(raw.decode("utf-8", "replace"))
         return {k: _number(payload[k]) for k in ("temperature", "humidity") if k in payload}
-    except (ValueError, TypeError, AttributeError):
+    except (ValueError, TypeError, AttributeError, OverflowError):  # OverflowError: integer too big for a float
         return {}
 
 
