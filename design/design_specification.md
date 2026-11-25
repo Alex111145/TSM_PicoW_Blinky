@@ -88,6 +88,7 @@ flowchart TB
     backend -- "writes every 10 s" --> store
     mcp -- "reads max. 100" --> store
     backend -- "chat + tools<br/>[HTTPS]" --> llm
+    llm -- "tool calls, final text<br/>[HTTPS response]" --> backend
 ```
 
 | Container | Responsibility | Does **not** |
@@ -129,7 +130,8 @@ flowchart TB
     api -- "reads" --> store
     api -- "get(misure, refresh)" --> rec
     rec -- "definitions(), call()" --> tools
-    rec -- "chat + tools [HTTPS]" --> llm
+    rec -- "prompt + tool definitions,<br/>tool results [HTTPS]" --> llm
+    llm -- "tool calls or final text<br/>[HTTPS response]" --> rec
     tools -- "tools/list, tools/call<br/>[JSON-RPC, stdio]" --> mcp
     store -- "save() every 10 s" --> file
     mcp -- "reads, read-only" --> file
@@ -276,21 +278,38 @@ flowchart LR
         pico["<b>Pico W</b> + SHT31 + J-Link<br/>firmware .uf2"]
         browser["<b>Browser</b><br/>any device in the LAN"]
         subgraph host["Laptop: Docker Engine"]
-            mosq["<b>mosquitto</b><br/>eclipse-mosquitto:2<br/>port 1883 published (for the Pico)"]
-            web["<b>web</b><br/>Python 3, FastAPI, uvicorn<br/>port 8080 published<br/>MCP server = subprocess inside, no port"]
-            vol[("volume <b>web-data</b><br/>history.json")]
+            subgraph compose["Docker Compose project (docker-compose.yml), default network"]
+                mosq["<b>service mosquitto</b><br/>image eclipse-mosquitto:2<br/>port 1883 published (for the Pico)<br/>healthcheck: TCP 1883 open<br/>restart: unless-stopped"]
+                subgraph webc["<b>service web</b>: image built from web/Dockerfile<br/>port 8080 published, healthcheck: GET /api/history<br/>restart: unless-stopped"]
+                    api["<b>backend</b><br/>Python 3, FastAPI, uvicorn"]
+                    mcps["<b>MCP server</b><br/>subprocess, stdio, no port"]
+                end
+                vol[("volume <b>web-data</b><br/>/data/history.json")]
+            end
             env["env_file .env<br/>LLM_API_KEY, MQTT credentials<br/>(not in the image, not in git)"]
         end
     end
     llm["<b>School LLM</b><br/>LiteLLM, HTTPS"]
 
     pico -- "MQTT 1883" --> mosq
-    mosq -- "MQTT (Docker network)" --> web
-    web --- vol
-    env -.-> web
-    browser -- "HTTP 8080" --> web
-    web -- "HTTPS 443" --> llm
+    mosq -- "pico/sensor/# [MQTT,<br/>host name mosquitto]" --> api
+    webc -. "depends_on:<br/>service_healthy" .-> mosq
+    api -- "stdio" --> mcps
+    api --- vol
+    mcps -- "reads" --> vol
+    env -.-> webc
+    env -. "MQTT_USER, MQTT_PASS" .-> mosq
+    browser -- "HTTP 8080" --> api
+    api -- "HTTPS 443" --> llm
 ```
+
+The backend is deployed as **two Docker services** of one Compose project, not as one process on the laptop: `mosquitto` (broker) and `web` (backend + MCP server). They talk over the default Compose network by service name. The Pico W and the browser stay outside Docker and reach only the two published ports.
+
+| Service / object | Image | Ports | Health and start order | Data |
+|---|---|---|---|---|
+| `mosquitto` | `eclipse-mosquitto:2`, config `broker/docker/mosquitto.conf` mounted read-only | 1883 | healthcheck `nc -z 127.0.0.1 1883` every 5 s | password file created at start from `MQTT_USER` / `MQTT_PASS` |
+| `web` | built from `web/Dockerfile` (non-root user `app`); in CI also pushed to the GitLab Container Registry as `<registry>/web` (MR !39) | 8080 | starts only when `mosquitto` is healthy (`depends_on: condition: service_healthy`); healthcheck `GET /api/history` every 10 s | `history.json` in volume `web-data` |
+| `web-data` | named volume | | | survives `docker compose down` and rebuilds |
 
 - Published ports: only **1883** (needed by the Pico on the LAN) and **8080** (dashboard). The MCP server has no port at all.
 - `web-data` is a named volume mounted on `/data`. On the first start the volume is empty, so Docker copies the image's `/data` into it, including its owner (the non-root user `app`); from then on the volume hides the image's directory and the readings survive `docker compose down` and rebuilds (only `down -v` deletes them).
@@ -298,19 +317,28 @@ flowchart LR
 - Broker credentials and the LLM key come from environment variables, never from the image or the repository.
 - If the school LLM is down, the app keeps working with the rule-based recommendation; Ollama can replace it offline.
 
-CI/CD infrastructure:
+CI/CD infrastructure (stages `lint → build → test → publish → deploy`, as in MR !39; every job runs only when its part of the repository changed, compared with `main`):
 
 ```mermaid
 flowchart LR
     push["git push / tag vX.Y.Z"] --> gl["GitLab pipeline"]
-    gl --> build["<b>build</b> (Docker-in-Docker runner)<br/>Ubuntu 24.04, arm-none-eabi-gcc,<br/>Pico SDK 2.1.1, CMake/Ninja, Doxygen<br/>→ .uf2 + docs"]
+    gl --> lint["<b>commit-lint</b><br/>Conventional Commits"]
+    gl --> build["<b>build</b> (Docker-in-Docker)<br/>Ubuntu 24.04, arm-none-eabi-gcc,<br/>Pico SDK 2.1.1, CMake/Ninja, Doxygen<br/>→ .uf2 + docs"]
+    gl --> webimg["<b>web-image</b> (Docker-in-Docker)<br/>builds web/Dockerfile,<br/>pushes web:&lt;sha&gt;"]
     gl --> ontarget["<b>test-on-target</b><br/>self-hosted runner pico-board,<br/>laptop with Pico W + J-Link,<br/>runs only if PICO_RUNNER=1<br/>CTest + JRun, Unity tests"]
     gl --> webtest["<b>web-test</b><br/>pytest + Playwright, JUnit report"]
-    gl --> webbuild["<b>web-build</b><br/>builds the web image (#41)"]
     gl --> compose["<b>compose-test</b> (Docker-in-Docker)<br/>docker compose up --wait,<br/>API + MQTT auth checks"]
-    gl -. planned .-> agent["<b>CI agent</b> (#42)<br/>chooses the suites, school LLM"]
+    reg[("<b>GitLab Container Registry</b><br/>&lt;registry&gt;/web")]
+    webimg --> reg
+    reg -- "image as CI service" --> websvc["<b>web-service-test</b><br/>curl /api/history<br/>on the pushed image"]
+    websvc --> publish["<b>web-image-publish</b> (main, tags)<br/>tags the tested image<br/>latest / vX.Y.Z"]
+    webtest --> publish
+    publish --> reg
+    gl -. "MR !38, in review" .-> agent["<b>smart-test-agent</b> (#42)<br/>chooses the suites, school LLM,<br/>fallback: run all"]
     build --> release["<b>deploy / pages</b> (tags)<br/>package registry, release, GitLab Pages"]
 ```
+
+The web image is built once per commit, tested as a running service (`web-service-test`) and only then tagged `latest` or with the release tag. `compose-test` starts the whole Compose project of the diagram above inside the pipeline.
 
 | Layer | Technology |
 |---|---|
@@ -322,7 +350,7 @@ flowchart LR
 | Frontend | HTML + JavaScript, Chart.js 4 |
 | LLM | school LiteLLM (`qwen3.8:27b`), OpenAI-compatible chat completions with tools; Ollama `qwen3.5:9b` offline |
 | Web tests | pytest, Playwright (headless Chromium), fakes for LLM and MCP tools |
-| Containers / CI | Docker (build image, web image), Docker Compose (#40), GitLab CI (Docker-in-Docker runner; self-hosted runner `pico-board` for the on-target tests), GitLab Pages, Package Registry |
+| Containers / CI | Docker (firmware build image, web image), Docker Compose with two services `mosquitto` + `web` (#40), GitLab CI (Docker-in-Docker runner; self-hosted runner `pico-board` for the on-target tests), GitLab Container Registry (web image, MR !39), Package Registry (`.uf2`), GitLab Pages |
 
 ## 8. Kruchten 4+1 used as a checklist
 
@@ -330,14 +358,33 @@ flowchart LR
 |---|---|---|
 | Logical | which parts and classes, how they relate | C4 levels 2 and 3 (sections 4, 5), one code diagram (5.3), patterns (section 2), MCP roles diagram (`docs/mcp/`) |
 | Process | what happens at runtime | sequence diagram «Get recommendation» + sensor path (section 6) |
-| Development | how the code is organised | monorepo: `firmware/` (firmware that runs on the board), `firmware-min/` (minimal prototype, its helpers are host-tested), `web/` (`app/`, `mcp_server/`, `tests/`), `broker/`, `cicd/`, `docs/`, `design/` (this document), `tools/`; layers in section 2.1 |
-| Physical | where things run, which ports, Docker or not | deployment and tech stack (section 7) |
+| Development | how the code is organised | monorepo, see the code structure below; layers in section 2.1 |
+| Physical | where things run, which ports, Docker or not | deployment diagram with the Docker services, CI/CD diagram and tech stack (section 7) |
 | Scenarios (+1) | what the users do | [LLM-use-cases.md](LLM-use-cases.md) (UC1, UC2) and the user stories on the GitLab board |
+
+### 8.1 Code structure (development view)
+
+Each folder maps to one element of the diagrams, so a reader can go from a box to the code.
+
+| Folder / file | Contents | Runs as (section 7) | Tests and CI job |
+|---|---|---|---|
+| `firmware/` | firmware of the board: FreeRTOS tasks, McuLib, on-target tests | `.uf2` on the Pico W | `build`, `test-on-target` |
+| `firmware-min/` | minimal prototype; conversion, CRC and payload helpers | not deployed | host tests (Unity + CTest) |
+| `web/app/` | backend: `main.py` (API, factory), `mqtt_client.py`, `store.py`, `llm.py` (Recommender, tool loop), `mcp_client.py` (Adapter), `config.py` | service `web` | `web-test`, `web-service-test` |
+| `web/mcp_server/` | MCP server with the tools `get_latest_readings`, `assess_climate` | subprocess inside service `web` | `web-test` (integration) |
+| `web/index.html` | dashboard page | served by `web`, runs in the browser | `web-test` (Playwright) |
+| `web/tests/` | unit, integration and end-to-end tests with fakes | CI only | `web-test` |
+| `web/Dockerfile` | image of the service `web` | image in the Container Registry | `web-image`, `web-image-publish` |
+| `broker/docker/` | Mosquitto configuration for Compose | service `mosquitto` | `compose-test` |
+| `docker-compose.yml` | the two services, volume, healthchecks, start order | Compose project | `compose-test` |
+| `.gitlab-ci.yml`, `cicd/` | pipeline and build image of the firmware | GitLab runners | every pipeline |
+| `design/`, `docs/` | this document, use cases, MCP diagrams, plan | not deployed | none |
+| `tools/` | helper scripts (flash, shell, GitLab setup) | developer laptop | none |
 
 ## 9. Critical assessment: MCP and the agent are overkill here
 
 - **UC1 without MCP:** the backend already has the last 100 readings. It could compute the statistics and put them into one prompt: one LLM call instead of two or more, no subprocess, no protocol, and the same answer. With MCP the answer takes longer and depends on a shared LLM that is sometimes slow or returns `503`.
 - **When MCP would be worth it:** many data sources or tools, several LLM applications or external agents reusing the same tools, or tools that must stay under the control of their owner (the MCP server decides what is exposed).
 - **UC2 without an agent:** GitLab `rules: changes` already selects jobs by folder, deterministically and for free. An agent adds cost, latency and non-deterministic decisions, so it needs guardrails and a "run everything" fallback.
-- **When the agent would be worth it:** a large monorepo with many slow or flaky suites, where choosing tests from the content of a change (not only its folder) saves real time.
+- **When the agent would be worth it:** not because the test selection is "smart". A better selection rule (e.g. source file → tests that import it) is still a deterministic algorithm: cheaper, faster and testable. An agent pays off when the sequence of steps is not known in advance and depends on unstructured results at runtime, e.g. reading a failing test log and deciding what to run or check next, or answering a free-text question by choosing which tools to call. In UC2 only the reaction to failures has this property; the selection itself does not.
 - **Why we still do it:** it is the learning goal of the course (MCP, tool loop, agents); we kept it small, read-only and with fallbacks so the app works without the LLM.

@@ -3,6 +3,16 @@
 Task «Expectations for Project planning», issue #39. Players: Alessio, Person 3, Person 2.
 Stories estimated: #40 «Run the whole app with Docker Compose» and #41 «Web tests in the CI pipeline», 6 tasks each.
 
+## Estimation summary
+
+| | |
+|---|---|
+| What a point means | Relative complexity: amount of work, unknowns and risk of a task compared to the others. Not time: points are never converted to hours or days. |
+| Reference task | 1 point = update a README section |
+| Series | Fibonacci-like cards: 1, 2, 3, 5, 8, 13, plus ? (no idea). No 0, no 21 or higher. |
+| Stories | #40 Docker Compose: **14 points**; #41 web tests in CI: **11 points** |
+| Where in GitLab | points per task and total in the descriptions of #40 and #41, method in #39 |
+
 ## How we did it
 
 - **Unit:** story points, not hours. A point says how big a task is compared to the others (amount of work, unknowns, risk). Reference: 1 point = update a README section.
