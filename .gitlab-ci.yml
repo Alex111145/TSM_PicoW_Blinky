@@ -239,7 +239,7 @@ test-on-target:
     expire_in: 1 week
 
 
-# Web tests (unit, integration and end-to-end with headless Chromium).
+# Web tests (unit and integration, one of them in headless Chromium).
 web-test:
   extends: .rules-web
   stage: test
@@ -304,6 +304,7 @@ web-service-test:
 
 # Frontend unit tests of the dashboard page with Cypress (Sinon stubs and spies, no backend), see web/web-tests.md.
 web-frontend-test:
+  extends: .rules-web
   stage: test
   image:
     name: cypress/included:16.3.0  # Node + Cypress + browsers, same Cypress version as web/frontend-tests/package.json
@@ -327,18 +328,6 @@ web-frontend-test:
     reports:
       junit: web/frontend-tests/results/frontend-report-*.xml
     expire_in: 1 week
-  rules:
-    # same rules as web-test
-    - if: '$CI_PIPELINE_SOURCE == "web"'
-    - if: '$CI_COMMIT_TAG'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-      changes:
-        - web/**/*
-    - if: '$CI_COMMIT_BRANCH'
-      changes:
-        paths:
-          - web/**/*
-        compare_to: 'refs/heads/main'
 
 
 compose-test:
@@ -363,7 +352,7 @@ compose-test:
 # ---------------------------------------------------------------------------
 
 # Moves the tag after the tests: "latest" only from main, "vX.Y.Z" only from a release tag.
-# The three jobs below are always in the pipeline when this job is: same web/ rules, or a tag.
+# The four jobs below are always in the pipeline when this job is: same web/ rules, or a tag.
 web-image-publish:
   extends: .docker-dind
   stage: publish
@@ -374,6 +363,8 @@ web-image-publish:
     - job: web-service-test
       artifacts: false
     - job: web-test
+      artifacts: false
+    - job: web-frontend-test
       artifacts: false
   rules:
     - !reference [.rules-release, rules]
