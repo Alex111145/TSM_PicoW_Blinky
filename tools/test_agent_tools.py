@@ -169,7 +169,18 @@ def get_changed_files(root: Path = ROOT) -> list[str]:
 
     before = os.environ.get("CI_COMMIT_BEFORE_SHA")
     if _valid_sha(before) and set(before) != {"0"}:
-        output = _run_git(["diff", "--name-only", "-z", before, after], root)
+        try:
+            output = _run_git(["diff", "--name-only", "-z", before, after], root)
+        except subprocess.CalledProcessError:
+            default_branch = os.environ.get("CI_DEFAULT_BRANCH", "main")
+            if not re.fullmatch(r"[A-Za-z0-9._/-]+", default_branch):
+                raise ValueError("invalid default branch name")
+            base_ref = f"refs/remotes/origin/{default_branch}"
+            try:
+                _run_git(["rev-parse", "--verify", base_ref], root)
+                output = _run_git(["diff", "--name-only", "-z", f"{base_ref}...{after}"], root)
+            except subprocess.CalledProcessError:
+                output = _run_git(["show", "--format=", "--name-only", "-z", after], root)
     elif os.environ.get("CI_PIPELINE_SOURCE") == "push":
         default_branch = os.environ.get("CI_DEFAULT_BRANCH", "main")
         if not re.fullmatch(r"[A-Za-z0-9._/-]+", default_branch):

@@ -170,7 +170,7 @@ def test_unmapped_non_documentation_path_runs_all_suites():
     assert set(report.results) == {suite.name for suite in SUITES}
 
 
-def test_llm_failure_falls_back_to_every_registered_suite():
+def test_llm_failure_falls_back_to_required_web_suite():
     tools = FakeTools(["web/app/main.py"])
 
     def unavailable_llm(_settings, _messages, _tools):
@@ -180,9 +180,23 @@ def test_llm_failure_falls_back_to_every_registered_suite():
     report = asyncio.run(run_agent(tools, unavailable_llm))
 
     assert report.fallback is True
-    assert set(report.results) == {suite.name for suite in SUITES}
+    assert set(report.results) == {"web"}
     assert all(result["status"] == "passed" for result in report.results.values())
     assert "Safe fallback" in report.reason
+
+
+def test_llm_failure_skips_suites_for_docs_only_change():
+    tools = FakeTools(["docs/master_plan.md"])
+
+    def unavailable_llm(_settings, _messages, _tools):
+        raise TimeoutError("school LLM unavailable")
+
+    report = asyncio.run(run_agent(tools, unavailable_llm))
+
+    assert report.fallback is True
+    assert report.no_tests_needed is True
+    assert report.results == {}
+    assert not any(name == "run_suite" for name, _ in tools.called)
 
 
 def test_invalid_tool_call_falls_back_instead_of_running_arbitrary_command():
@@ -203,7 +217,7 @@ def test_invalid_tool_call_falls_back_instead_of_running_arbitrary_command():
     report = asyncio.run(run_agent(tools, invalid_llm))
 
     assert report.fallback is True
-    assert set(report.results) == {suite.name for suite in SUITES}
+    assert set(report.results) == {"web"}
     assert not any(name == "run_shell" for name, _ in tools.called)
 
 
@@ -212,7 +226,7 @@ def test_tool_step_limit_triggers_all_suite_fallback():
     report = asyncio.run(run_agent(tools, FakeLLM(), max_steps=1))
 
     assert report.fallback is True
-    assert set(report.results) == {suite.name for suite in SUITES}
+    assert set(report.results) == {"web"}
 
 
 def test_unknown_suite_is_rejected_by_runner():
@@ -235,6 +249,32 @@ def test_changed_files_uses_gitlab_before_and_current_commit(monkeypatch):
 
     assert test_agent_tools.get_changed_files() == ["web/index.html", "firmware/src/main.c"]
     assert commands == [["diff", "--name-only", "-z", before, after]]
+
+
+def test_changed_files_retries_default_branch_when_before_sha_is_missing(monkeypatch):
+    before = "a" * 40
+    after = "b" * 40
+    monkeypatch.setenv("CI_COMMIT_BEFORE_SHA", before)
+    monkeypatch.setenv("CI_COMMIT_SHA", after)
+    monkeypatch.setenv("CI_DEFAULT_BRANCH", "main")
+    commands = []
+
+    def fake_git(args, *_):
+        commands.append(args)
+        if args[:2] == ["diff", "--name-only"] and args[-2] == before:
+            raise subprocess.CalledProcessError(128, ["git", *args])
+        if args[:2] == ["rev-parse", "--verify"]:
+            return b"origin/main"
+        return b"docs/README.md\0"
+
+    monkeypatch.setattr(test_agent_tools, "_run_git", fake_git)
+
+    assert test_agent_tools.get_changed_files() == ["docs/README.md"]
+    assert commands == [
+        ["diff", "--name-only", "-z", before, after],
+        ["rev-parse", "--verify", "refs/remotes/origin/main"],
+        ["diff", "--name-only", "-z", "refs/remotes/origin/main...b" + "b" * 39],
+    ]
 
 
 def test_first_push_compares_to_default_branch(monkeypatch):

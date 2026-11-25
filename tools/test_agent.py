@@ -334,6 +334,57 @@ async def _fallback_all(
         return _fallback_direct(cause, report.changed_files)
 
 
+async def _fallback_required(
+    tools: ToolClient,
+    cause: str,
+    changed_files: list[str],
+    suite_catalog: list[dict[str, Any]],
+    branch: str | None,
+    default_branch: str | None,
+    completed_runs: dict[str, str] | None = None,
+) -> AgentReport:
+    try:
+        required = _required_suites(
+            changed_files,
+            suite_catalog,
+            branch=branch,
+            default_branch=default_branch,
+        )
+    except Exception:
+        return await _fallback_all(
+            tools,
+            cause,
+            changed_files,
+            completed_runs,
+        )
+
+    if not required:
+        return AgentReport(
+            changed_files=changed_files,
+            reason=f"Safe fallback: {cause}. No test suite is required for the changed files.",
+            fallback=True,
+            no_tests_needed=True,
+        )
+
+    report = AgentReport(
+        changed_files=changed_files,
+        reason=f"Safe fallback: {cause}. Ran suites required by the changed files.",
+        fallback=True,
+    )
+    completed_runs = completed_runs or {}
+    try:
+        for suite_name in sorted(required):
+            run_id = completed_runs.get(suite_name)
+            if run_id is None:
+                run = json.loads(await tools.call("run_suite", {"suite_name": suite_name}))
+                run_id = run["run_id"]
+            result = json.loads(await tools.call("read_result", {"run_id": run_id}))
+            report.results[suite_name] = result
+        return report
+    except Exception:
+        return await _fallback_all(tools, cause, changed_files, completed_runs)
+
+
 def _fallback_direct(cause: str, changed_files: list[str] | None = None) -> AgentReport:
     runner = SuiteRunner()
     report = AgentReport(
@@ -369,6 +420,14 @@ async def run_agent(
     steps = 0
 
     try:
+        changed_content = await tools.call("changed_files", {})
+        changed = json.loads(changed_content)
+        if not isinstance(changed, list) or not all(isinstance(item, str) for item in changed):
+            raise ValueError("changed_files returned an invalid result")
+
+        suite_catalog = await _read_suite_catalog(tools)
+        suites_listed = True
+
         for _ in range(max_steps + 1):
             message = await asyncio.to_thread(ask, settings, messages, tools.definitions())
             calls = message.get("tool_calls") or []
@@ -475,9 +534,17 @@ async def run_agent(
         raise ValueError(f"agent exceeded the {max_steps}-step tool limit")
     except Exception as exc:
         detail = f"{type(exc).__name__}: {exc}"
-        return await _fallback_all(
-            tools, detail, changed, completed_runs
-        )
+        if changed is not None and suite_catalog:
+            return await _fallback_required(
+                tools,
+                detail,
+                changed,
+                suite_catalog,
+                branch=branch or os.environ.get("CI_COMMIT_BRANCH"),
+                default_branch=default_branch or os.environ.get("CI_DEFAULT_BRANCH"),
+                completed_runs=completed_runs,
+            )
+        return await _fallback_all(tools, detail, changed, completed_runs)
 
 
 def _settings_from_env() -> dict[str, Any]:

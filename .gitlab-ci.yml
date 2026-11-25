@@ -315,6 +315,7 @@ web-service-test:
 smart-test-agent:
   stage: test
   image: python:3.12-slim
+  timeout: 10 minutes
   needs: []
   variables:
     GIT_DEPTH: "0"
