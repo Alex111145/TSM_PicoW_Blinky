@@ -1,13 +1,24 @@
 import json
+import math
 
 import paho.mqtt.client as mqtt
+
+
+def _number(value):
+    """A finite number (or a number as text); NaN, infinity and true/false are rejected."""
+    if isinstance(value, bool):
+        raise TypeError("boolean is not a reading")
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError("reading is not finite")
+    return number
 
 
 def parse_payload(raw):
     """Firmware payload, e.g. {"temperature": 25.65, "unit": "°C"} -> {"temperature": 25.65}."""
     try:
         payload = json.loads(raw.decode("utf-8", "replace"))
-        return {k: float(payload[k]) for k in ("temperature", "humidity") if k in payload}
+        return {k: _number(payload[k]) for k in ("temperature", "humidity") if k in payload}
     except (ValueError, TypeError, AttributeError):
         return {}
 

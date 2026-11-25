@@ -92,7 +92,7 @@ Offline with [Ollama](https://ollama.com): `ollama pull qwen3.5:9b`, then in `.e
 | `pico/sensor/temperature` | `{"temperature": 25.65, "unit": "°C"}` |
 | `pico/sensor/humidity` | `{"humidity": 43.63, "unit": "%"}` |
 
-Only the numeric field is used, `unit` is ignored. Temperature and humidity arrive as separate messages; the server pairs them into one reading as soon as both are there. Messages that are not JSON or have no numeric field are ignored.
+Only the numeric field is used, `unit` is ignored. Temperature and humidity arrive as separate messages; the server pairs them into one reading as soon as both are there. Messages that are not JSON or have no finite numeric field (e.g. `NaN`, infinity, `true`) are ignored.
 
 Test without a Pico:
 

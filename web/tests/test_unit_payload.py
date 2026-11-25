@@ -22,6 +22,12 @@ def test_number_as_text_is_converted():
     b'{"pressure": 1013}',         # no field we use
     b'{"temperature": "warm"}',    # not a number
     b'{"temperature": null}',
+    b'{"temperature": NaN}',       # Python's json accepts NaN and Infinity, /misure could not send them
+    b'{"temperature": Infinity}',
+    b'{"humidity": -Infinity}',
+    b'{"temperature": "nan"}',     # also as text
+    b'{"humidity": "inf"}',
+    b'{"humidity": true}',         # a boolean is not a reading (float(True) would be 1.0)
 ])
 def test_invalid_payload_is_ignored(raw):
     assert parse_payload(raw) == {}
