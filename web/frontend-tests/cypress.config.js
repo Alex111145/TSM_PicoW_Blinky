@@ -8,6 +8,10 @@ module.exports = defineConfig({
     supportFile: false,
     video: false,
   },
-  reporter: 'junit',
-  reporterOptions: { mochaFile: 'results/frontend-report.xml' },
+  // spec: one line per test in the console (CI log); junit: report for the merge request, one file per spec
+  reporter: 'cypress-multi-reporters',
+  reporterOptions: {
+    reporterEnabled: 'spec, mocha-junit-reporter',
+    mochaJunitReporterReporterOptions: { mochaFile: 'results/frontend-report-[hash].xml' },
+  },
 });
