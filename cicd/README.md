@@ -1,6 +1,6 @@
 # CI/CD Pipeline
 
-The GitLab pipeline builds the firmware (`.uf2`) and the Doxygen documentation inside a Docker image, builds the web application Docker image, and runs the web tests when files in `web/` change. On a release tag it also publishes the firmware and documentation.
+The GitLab pipeline builds the firmware (`.uf2`) and the Doxygen documentation inside a Docker image, builds the web application Docker image with Docker-in-Docker (DinD), pushes it to the GitLab Container Registry, tests it as a service and runs the web tests when files in `web/` change. On a release tag it also publishes the firmware and documentation. A job checks the commit messages of feature branches (`ci-strategy.md`).
 
 ## Files
 
@@ -9,32 +9,104 @@ The GitLab pipeline builds the firmware (`.uf2`) and the Doxygen documentation i
 | `.gitlab-ci.yml` | Pipeline definition (repository root) |
 | `cicd/Dockerfile` | Build image: toolchain, Pico SDK, builds firmware and documentation |
 | `web/Dockerfile` | Builds the web application Docker image |
+| `ci-strategy.md` | Branching and commit rules that the pipeline enforces (trunk-based development) |
 | `CHANGELOG.md` | Used as the description of every GitLab release |
+
+## Pipeline layout
+
+Stages: `lint` → `build` → `test` → `publish` → `deploy`. Jobs with `needs` start as soon as the jobs they need are done, without waiting for the rest of the previous stage.
+
+```
+lint     commit-lint
+build    build                web-image
+test     test-on-target       web-test      web-service-test   compose-test
+publish                                     web-image-publish
+deploy   deploy   pages
+```
+
+| Job | Stage | `needs` | Runs on |
+|---|---|---|---|
+| `commit-lint` | lint | none | branches other than `main` |
+| `build` | build | none | firmware rules |
+| `web-image` | build | none | web rules |
+| `test-on-target` | test | none | firmware rules, `PICO_RUNNER` = 1 |
+| `web-test` | test | none | web rules |
+| `web-service-test` | test | `web-image` | web rules |
+| `compose-test` | test | none | compose rules |
+| `web-image-publish` | publish | `web-image`, `web-service-test`, `web-test` | tag `vX.Y.Z`, `main` (web rules) |
+| `deploy` | deploy | `build` | tag `vX.Y.Z` |
+| `pages` | deploy | `build` | tag `vX.Y.Z` |
+
+Which pipelines exist (`workflow: rules`): pipelines of branches, of tags and of the *Run pipeline* button. There is no pipeline for merge requests: a push to a branch with an open merge request makes one pipeline, not two, and the merge request shows the pipeline of its source branch.
 
 ## When does it run?
 
-| Event | `build` | `web-build` | `test-on-target` | `web-test` | `deploy` | `pages` |
-|---|---|---|---|---|---|---|
-| Push to `main` that changes files in `firmware/` | yes | no | yes* | no | no | no |
-| Push to `main` that changes files in `web/` | no | yes | no | yes | no | no |
-| Push to another branch whose `firmware/` differs from `main` | yes | no | yes* | no | no | no |
-| Push to another branch whose `web/` differs from `main` | no | yes | no | yes | no | no |
-| Manual start in GitLab (*Run pipeline*) | yes | yes | yes* | yes | no | no |
-| Tag `vX.Y.Z` (e.g. `v0.2.1`) | yes | yes | yes* | yes | yes | yes |
+| Event | `commit-lint` | `build` | `web-image` | `test-on-target` | `web-test` | `web-service-test` | `compose-test` | `web-image-publish` | `deploy` | `pages` |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Push to `main` that changes files in `firmware/` | no | yes | no | yes* | no | no | no | no | no | no |
+| Push to `main` that changes files in `web/` | no | no | yes | no | yes | yes | yes | yes (`latest`) | no | no |
+| Push to another branch whose `firmware/` differs from `main` | yes | yes | no | yes* | no | no | no | no | no | no |
+| Push to another branch whose `web/` differs from `main` | yes | no | yes | no | yes | yes | yes | no | no | no |
+| Push to another branch that changes neither | yes | no | no | no | no | no | no | no | no | no |
+| Manual start in GitLab (*Run pipeline*) on `main` | no | yes | yes | yes* | yes | yes | yes | yes (`latest`) | no | no |
+| Manual start on another branch | yes | yes | yes | yes* | yes | yes | yes | no | no | no |
+| Tag `vX.Y.Z` (e.g. `v0.2.1`) | no | yes | yes | yes* | yes | yes | yes | yes (`vX.Y.Z`) | yes | yes |
 
 \* only when the CI/CD variable `PICO_RUNNER` is `1` (the laptop with the board is online, see below).
 
-`web-build` and `web-test` do not need the Pico runner. On `main` their `changes` rules only look at the current push. On any other branch they compare the branch with `main` (`compare_to: refs/heads/main`), so a new branch that only changes docs starts neither the firmware jobs nor the web jobs (before, the first push of every new branch counted as "changed"). A push without changes in `firmware/` or `web/` does not start a pipeline; start it manually in that case.
+`compose-test` also runs when `broker/docker/**/*` or `docker-compose.yml` change (and, on a push to `main` that changes only those files, `web-image` does not run).
+
+The jobs that depend on files only look at the current push on `main`. On any other branch they compare the branch with `main` (`compare_to: refs/heads/main`), so a new branch that only changes docs starts neither the firmware jobs nor the web jobs (before, the first push of every new branch counted as "changed"); only `commit-lint` runs. A push to `main` without changes in `firmware/` or `web/` does not start a pipeline; start it manually in that case.
+
+A change of `.gitlab-ci.yml` counts as a change of every part (and `cicd/Dockerfile` as a change of the firmware), so a merge request that edits the pipeline runs all the jobs it touches.
 
 ## Jobs
 
+- **commit-lint**: checks the commits of the branch that are not on `main` (merge commits and commits before 24 November 2026 are ignored). The subject must be `<type>(<scope>): <summary>` (types: `feat fix docs style refactor perf test build ci chore revert`), otherwise the job fails. A commit without an issue number (`#46`) only prints a warning. See `ci-strategy.md`.
 - **build**: builds the image from `cicd/Dockerfile` (build context = repository root), creates a container and copies out `<APP_NAME>.uf2` and the Doxygen HTML (`doxygen-html/`). Both are kept as artifacts for one week.
-- **web-build**: builds the web application image from `web/Dockerfile` with the `web/` directory as the Docker build context. It runs when `web/**/*` changes (on branches other than `main`: compared with `main`), on a manual start and on a tag. The image is built locally in the CI job and is not pushed to the Container Registry.
+- **web-image**: builds the web application image from `web/Dockerfile` with the `web/` directory as the Docker build context, logs in to the GitLab Container Registry and pushes it as `$CI_REGISTRY_IMAGE/web:<short commit SHA>`. The image `web:latest` is pulled first and used as layer cache (`--cache-from`), so unchanged layers are not built again. The full image name goes to the next jobs as the variable `WEB_IMAGE_TAG` (dotenv artifact).
+- **web-service-test**: starts the image that `web-image` has just pushed as a GitLab *service* (alias `web`; the runner pulls it from the Container Registry of the project) and waits up to 60 s for `http://web:8080/api/history`, then checks that the answer is the JSON of the app. This is the way to "create services from the image" with the runner. The school runners pull service images with their own `/root/.docker/config.json`, which has no access to this project; the job therefore sets `DOCKER_AUTH_CONFIG` (it has priority over that file) to its own registry credentials, the job token. The app needs neither the MQTT broker nor an LLM key to start (it retries the broker in the background), so no other service is started; `compose-test` covers the system with the broker.
+- **web-image-publish**: runs after `web-image`, `web-service-test` and `web-test` are green. It pulls `web:<short SHA>` and pushes it again as `web:latest` (on `main`) or as `web:vX.Y.Z` (on a release tag). So `latest` only ever points to an image that passed the tests.
 - **compose-test**: starts the whole system with `docker compose up -d --build --wait` (dind), as on a laptop: it writes a throw-away `.env` (user `ci`, the job ID as password, no LLM key), waits until both containers are healthy, checks that `/api/history` answers with `"mqtt":true`, that the broker accepts the user and refuses anonymous clients, then `docker compose down -v`. It runs when `web/**/*`, `broker/docker/**/*` or `docker-compose.yml` change (on branches other than `main`: compared with `main`), on a manual start and on a tag.
-- **web-test**: installs the web application and test dependencies, installs headless Chromium, and runs the unit, integration and end-to-end tests in `web/tests/`. It runs when `web/**/*` changes (on branches other than `main`: compared with `main`), on a manual start and on a tag.
+- **web-test**: installs the web application and test dependencies, installs headless Chromium, and runs the unit, integration and end-to-end tests in `web/tests/`. The pip cache and the Chromium download are cached (key: `web/requirements-test.txt`).
 - **deploy** (tags only): uploads the `.uf2` to the Package Registry and creates a GitLab Release with `CHANGELOG.md` as description and the `.uf2` as download link.
 - **pages** (tags only): publishes the Doxygen documentation on GitLab Pages.
 - **test-on-target**: runs the Unity tests (`Led`, `Sensor`, `DNS`) on the real Pico W with CTest + JRun, on the self-hosted runner `pico-board`. The CTest logs (`firmware/build/Test/Testing/`) are kept as artifacts.
+
+## Docker images in the Container Registry
+
+Jobs that use Docker (`build`, `web-image`, `web-image-publish`, `compose-test`) run in the image `docker:27` with the service `docker:27-dind` (Docker-in-Docker, the runner must be privileged). `web-image` and `web-image-publish` log in first, as in the assignment:
+
+```
+echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+```
+
+This is `docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY` with the password on stdin (`-p` prints a warning and shows the password in the process list). The job ends with `docker logout`.
+
+`CI_REGISTRY`, `CI_REGISTRY_USER` and `CI_REGISTRY_PASSWORD` are predefined variables: GitLab sets them for every job (the password is the job token and is valid only while the job runs). They do not have to be saved in *Settings → CI/CD → Variables*; if they are wanted there anyway, a project variable with the same name (masked) overrides the predefined one.
+
+| Image | Tags | Set by |
+|---|---|---|
+| `registry.<gitlab host>/<project path>/web` | `<short SHA>` | `web-image`, every pipeline with web jobs |
+| | `latest` | `web-image-publish` on `main`, after the tests |
+| | `vX.Y.Z` | `web-image-publish` on a release tag |
+
+Where to see them: *Deploy → Container Registry* of the project. Run it anywhere with `docker run -p 8080:8080 <image>`; a private project needs `docker login` first (use a deploy token or a personal access token with `read_registry`). Old `<short SHA>` tags can be removed with a cleanup policy (*Settings → Packages and registries → Container registry cleanup policies*).
+
+## Templates and reuse
+
+The `.gitlab-ci.yml` has hidden jobs (names with a leading dot, never run):
+
+| Template | Content | Used by |
+|---|---|---|
+| `.docker-dind` | image `docker:27`, service `docker:27-dind`, `docker info` | `build`, `web-image`, `web-image-publish`, `compose-test` (`extends`) |
+| `.registry-login` | `docker login` in `before_script`, `docker logout` in `after_script` | `web-image`, `web-image-publish` (`!reference`) |
+| `.rules-firmware` | rules of the firmware jobs | `build` (`extends`), `test-on-target` (`!reference`) |
+| `.rules-web` | rules of the web jobs | `web-image`, `web-test`, `web-service-test` (`extends`) |
+| `.rules-compose` | rules of the compose job | `compose-test` (`extends`) |
+| `.rules-release` | tag `vX.Y.Z` | `deploy`, `pages` (`extends`), `web-image-publish` (`!reference`) |
+
+With `extends`, lists (`script`, `before_script`, `rules`) of a job replace those of the template and maps (`variables`) are merged. `!reference [.template, key]` pastes one key of a template into a list of the job: `before_script` of `web-image` has both `docker info` and the login, `rules` of `test-on-target` has `PICO_RUNNER != "1"` and then the firmware rules.
 
 ## On-target tests on a self-hosted runner (T17)
 
@@ -62,6 +134,7 @@ When the laptop or the kit is not available, set `PICO_RUNNER` to `0` (or stop t
 | Result | Location |
 |---|---|
 | `.uf2` and docs of any build | *Build → Pipelines* → job `build` → artifacts (unzip, open `docs/index.html`) |
+| Web image (`<short SHA>`, `latest`, `vX.Y.Z`) | *Deploy → Container Registry* |
 | Released `.uf2` | *Deploy → Releases* or *Deploy → Package registry* |
 | Documentation of the latest release | *Deploy → Pages* |
 
@@ -73,11 +146,12 @@ When the laptop or the kit is not available, set `PICO_RUNNER` to `0` (or stop t
    git tag v0.2.1
    git push origin v0.2.1
    ```
-3. The tag must match `vX.Y.Z`, otherwise `deploy` and `pages` do not run.
+3. The tag must match `vX.Y.Z`, otherwise `deploy`, `pages` and the tag `vX.Y.Z` of the web image do not run.
 
 ## Requirements
 
-- Runner with Docker-in-Docker (privileged) for the firmware build, and a runner that can run the Python web-test image.
+- Runner with Docker-in-Docker (privileged) for the firmware build and the web image, and a runner that can run the Python web-test image.
+- Container Registry enabled in the project (*Settings → General → Visibility*), and a runner that may pull the project image as a service (the docker executor does this with the job token).
 - For `test-on-target` only: the self-hosted runner `pico-board` and `PICO_RUNNER` = `1` (see above).
 - GitLab Pages enabled.
 - Non-empty `CHANGELOG.md` in the repository root.

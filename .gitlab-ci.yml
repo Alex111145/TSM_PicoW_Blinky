@@ -1,3 +1,23 @@
+# Pipelines are created for branches, tags and the "Run pipeline" button, never for merge requests.
+# So a push to a branch with an open MR makes one pipeline, not two (branch pipeline + MR pipeline),
+# and the job rules below ($CI_COMMIT_BRANCH, compare_to main) stay valid.
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+
+# values copied into every job (a job can overwrite them)
+default:
+  # a new push cancels the older pipeline of the same branch, publish and deploy jobs opt out
+  interruptible: true
+  # only when the runner itself failed, never because of a failing test
+  retry:
+    max: 1
+    when: runner_system_failure
+
 # variables available for all scripts. use: $NAME or ${NAME}
 variables:
   APP_NAME: TSM_PicoW_Sensor # Must match projectname in firmware/CMakeLists.txt
@@ -5,36 +25,147 @@ variables:
   IMAGE_NAME: tsmcicd-image
   CONTAINER_NAME: tsmcicd-container
   DOXY_HTML_DIR: /project/doxy/html # folder in the image containing index.html (check OUTPUT_DIRECTORY in Doxyfile)
+  WEB_IMAGE: $CI_REGISTRY_IMAGE/web # web app image in the GitLab Container Registry of this project (Deploy > Container Registry)
 
 stages:
+  - lint
   - build
   - test
+  - publish
   - deploy
 
-# build job
-build:
-  stage: build
+
+# ---------------------------------------------------------------------------
+# Hidden jobs (start with a dot, never run): templates for "extends" and "!reference"
+# ---------------------------------------------------------------------------
+
+# Docker client + docker daemon (dind) as a service
+.docker-dind:
   image: docker:27
   services:
-    - docker:27-dind # sevice containing docker daemon, dind needs this
+    - docker:27-dind # service containing docker daemon, dind needs this
+  before_script:
+    - docker info
+
+# Login to the GitLab Container Registry. CI_REGISTRY, CI_REGISTRY_USER and CI_REGISTRY_PASSWORD are set by
+# GitLab for every job (the password is a job token, valid only while the job runs).
+# The password goes in through stdin, so it does not show up in the process list.
+.registry-login:
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+  after_script:
+    - docker logout "$CI_REGISTRY"
+
+# When do the jobs run? In all cases:
+# - on manual start in gitlab
+# - when any tag is committed
+# - on main: when the push changes at least one file of the part
+# - on any other branch: when the branch changes a file of the part compared to main.
+#   Without compare_to the first push of a new branch always counts as "changed",
+#   so even a branch with only docs started the firmware jobs.
+# A change of .gitlab-ci.yml counts for every part: a pipeline change is always tested by the jobs it touches.
+.rules-firmware:
   rules:
-    # defining when this job runs:
-    # - on manual start in gitlab
-    # - when any tag is committed
-    # - on main: when the push changes at least one file in /firmware
-    # - on any other branch: when the branch changes a file in /firmware compared to main.
-    #   Without compare_to the first push of a new branch always counts as "changed",
-    #   so even a branch with only docs started the firmware jobs.
-    - if: '$CI_PIPELINE_SOURCE == "web"' #
+    - if: '$CI_PIPELINE_SOURCE == "web"'
     - if: '$CI_COMMIT_TAG'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       changes:
         - firmware/**/*
+        - cicd/Dockerfile
+        - .gitlab-ci.yml
     - if: '$CI_COMMIT_BRANCH'
       changes:
         paths:
           - firmware/**/*
+          - cicd/Dockerfile
+          - .gitlab-ci.yml
         compare_to: 'refs/heads/main'
+
+.rules-web:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes:
+        - web/**/*
+        - .gitlab-ci.yml
+    - if: '$CI_COMMIT_BRANCH'
+      changes:
+        paths:
+          - web/**/*
+          - .gitlab-ci.yml
+        compare_to: 'refs/heads/main'
+
+.rules-compose:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes:
+        - web/**/*
+        - broker/docker/**/*
+        - docker-compose.yml
+        - .gitlab-ci.yml
+    - if: '$CI_COMMIT_BRANCH'
+      changes:
+        paths:
+          - web/**/*
+          - broker/docker/**/*
+          - docker-compose.yml
+          - .gitlab-ci.yml
+        compare_to: 'refs/heads/main'
+
+# regex comparison: tag needs to have this scheme : v[Number].[Number].[Number]
+.rules-release:
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
+
+
+# ---------------------------------------------------------------------------
+# lint
+# ---------------------------------------------------------------------------
+
+# Conventional Commits on feature branches (see ci-strategy.md). main only holds merge commits, which are skipped.
+commit-lint:
+  stage: lint
+  image: alpine:3.20
+  needs: []
+  variables:
+    GIT_DEPTH: 0 # the full history is needed to list the commits of the branch
+  rules:
+    - if: '$CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH'
+  before_script:
+    - apk add --no-cache git
+    - git fetch --quiet origin "+refs/heads/$CI_DEFAULT_BRANCH:refs/remotes/origin/$CI_DEFAULT_BRANCH"
+  script:
+    # --since: commits before the lesson of 24 Nov 2026 (the day we adopted the convention) are not checked.
+    # A wrong subject fails the job, a missing issue number (#46) is only a warning.
+    # A default "Revert ..." message from git revert is accepted.
+    - |
+      re='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._/-]+\))?!?: .+'
+      fail=0
+      for sha in $(git log --no-merges --since="2026-11-24 00:00:00" --format=%H "origin/$CI_DEFAULT_BRANCH..$CI_COMMIT_SHA"); do
+        subject=$(git log -1 --format=%s "$sha")
+        if ! printf '%s\n' "$subject" | grep -Eq "$re" && ! printf '%s\n' "$subject" | grep -q '^Revert "'; then
+          echo "ERROR   $sha: '$subject' is not <type>(<scope>): <summary>"
+          fail=1
+        fi
+        if ! git log -1 --format='%s%n%b' "$sha" | grep -Eq '#[0-9]+'; then
+          echo "WARNING $sha: no issue number (#N) in '$subject'"
+        fi
+      done
+      if [ "$fail" = 1 ]; then echo "Types: feat fix docs style refactor perf test build ci chore revert (see ci-strategy.md)"; fi
+      exit $fail
+
+
+# ---------------------------------------------------------------------------
+# build
+# ---------------------------------------------------------------------------
+
+# build job
+build:
+  extends: [.docker-dind, .rules-firmware]
+  stage: build
   script:
     # Dockerfile lives in /cicd, but the build context is the repo root
     # the docker is build, a container created and the .uf2 (Release) and the doxygen html are copied.
@@ -51,28 +182,34 @@ build:
     expire_in: 1 week
 
 
-# Build the web application image independently of the firmware build.
-web-build:
+# Build the web application image and push it to the GitLab Container Registry of the project.
+# The image is tagged with the short commit SHA: "latest" is only set by web-image-publish, after the tests.
+web-image:
+  extends: [.docker-dind, .rules-web]
   stage: build
-  image: docker:27
-  services:
-    - docker:27-dind
   needs: []
-  rules:
-    # same rules as web-test (on branches: compare with main)
-    - if: '$CI_PIPELINE_SOURCE == "web"'
-    - if: '$CI_COMMIT_TAG'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-      changes:
-        - web/**/*
-    - if: '$CI_COMMIT_BRANCH'
-      changes:
-        paths:
-          - web/**/*
-        compare_to: 'refs/heads/main'
+  # a job's before_script replaces the template's: !reference pastes the lists of both templates
+  before_script:
+    - !reference [.docker-dind, before_script]
+    - !reference [.registry-login, before_script]
   script:
-    - docker build -f web/Dockerfile -t web-app:$CI_COMMIT_SHA web
+    # the latest image is the layer cache (the first pipeline has none, hence "|| true")
+    - docker pull "$WEB_IMAGE:latest" || true
+    - docker build -f web/Dockerfile --cache-from "$WEB_IMAGE:latest" --build-arg BUILDKIT_INLINE_CACHE=1 -t "$WEB_IMAGE:$CI_COMMIT_SHORT_SHA" web
+    - docker push "$WEB_IMAGE:$CI_COMMIT_SHORT_SHA"
+    # the next jobs get the full image name from this file
+    - echo "WEB_IMAGE_TAG=$WEB_IMAGE:$CI_COMMIT_SHORT_SHA" > web-image.env
+  after_script:
+    - !reference [.registry-login, after_script]
+  artifacts:
+    reports:
+      dotenv: web-image.env
+    expire_in: 1 week
 
+
+# ---------------------------------------------------------------------------
+# test
+# ---------------------------------------------------------------------------
 
 # On-target tests (T17): the Unity tests run on the real Pico W through J-Link (CTest + JRun),
 # as in the Software Evolution labs. Shared runners have no board, so this job needs the
@@ -87,17 +224,8 @@ test-on-target:
   rules:
     - if: '$PICO_RUNNER != "1"'
       when: never
-    - if: '$CI_PIPELINE_SOURCE == "web"'
-    - if: '$CI_COMMIT_TAG'
     # same branch rules as the build job (compare with main outside main)
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-      changes:
-        - firmware/**/*
-    - if: '$CI_COMMIT_BRANCH'
-      changes:
-        paths:
-          - firmware/**/*
-        compare_to: 'refs/heads/main'
+    - !reference [.rules-firmware, rules]
   script:
     # same commands as in firmware/src/tests/README.md; JRun reports the Unity result to CTest
     - cd firmware
@@ -113,9 +241,22 @@ test-on-target:
 
 # Web tests (unit, integration and end-to-end with headless Chromium).
 web-test:
+  extends: .rules-web
   stage: test
   image: python:3.12-slim
   needs: []
+  variables:
+    # pip packages and the Chromium download are kept in the project folder, so the cache can store them
+    PIP_CACHE_DIR: $CI_PROJECT_DIR/.cache/pip
+    PLAYWRIGHT_BROWSERS_PATH: $CI_PROJECT_DIR/.cache/ms-playwright
+  cache:
+    # a new cache only when the test requirements change
+    key:
+      files:
+        - web/requirements-test.txt
+    paths:
+      - .cache/pip
+      - .cache/ms-playwright
   before_script:
     - apt-get update && apt-get install -y libatomic1
   script:
@@ -127,41 +268,45 @@ web-test:
     when: always
     reports:
       junit: web/web-report.xml
-  rules:
-    # same rules as the build job, for web/ (on branches: compare with main)
-    - if: '$CI_PIPELINE_SOURCE == "web"'
-    - if: '$CI_COMMIT_TAG'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-      changes:
-        - web/**/*
-    - if: '$CI_COMMIT_BRANCH'
-      changes:
-        paths:
-          - web/**/*
-        compare_to: 'refs/heads/main'
+
+
+# Starts the image pushed by web-image as a service (pulled from the registry by the runner) and calls the API.
+# The app starts without broker and without LLM key: it keeps retrying the broker in the background.
+web-service-test:
+  extends: .rules-web
+  stage: test
+  image:
+    name: curlimages/curl:8.10.1
+    entrypoint: [""]
+  services:
+    # predefined variables only (no $WEB_IMAGE): the runner expands this name itself
+    - name: $CI_REGISTRY_IMAGE/web:$CI_COMMIT_SHORT_SHA
+      alias: web
+  needs:
+    - web-image
+  variables:
+    GIT_STRATEGY: none # nothing to check out: the job only calls the service
+    # The school runners pull images with their own /root/.docker/config.json, which has no access to this
+    # project, so the service pull is denied. DOCKER_AUTH_CONFIG wins over that file: here it holds the
+    # credentials of this job (job token, valid only while the job runs), so nothing secret is stored.
+    DOCKER_AUTH_CONFIG: '{"auths":{"$CI_REGISTRY":{"username":"$CI_REGISTRY_USER","password":"$CI_REGISTRY_PASSWORD"}}}'
+  script:
+    # wait up to 60 s for uvicorn, then check the JSON
+    - |
+      for i in $(seq 1 30); do
+        curl -fsS -o history.json http://web:8080/api/history && break
+        echo "web not ready ($i/30)"
+        sleep 2
+      done
+    - cat history.json
+    - grep -q '"history"' history.json
+    - grep -q '"mqtt"' history.json
 
 
 compose-test:
+  extends: [.docker-dind, .rules-compose]
   stage: test
-  image: docker:27
-  services:
-    - docker:27-dind
   needs: []
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "web"'
-    - if: '$CI_COMMIT_TAG'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-      changes:
-        - web/**/*
-        - broker/docker/**/*
-        - docker-compose.yml
-    - if: '$CI_COMMIT_BRANCH'
-      changes:
-        paths:
-          - web/**/*
-          - broker/docker/**/*
-          - docker-compose.yml
-        compare_to: 'refs/heads/main'
   script:
     - printf 'MQTT_USER=ci\nMQTT_PASS=%s\nLLM_API_KEY=\n' "$CI_JOB_ID" > .env
     - docker compose up -d --build --wait --wait-timeout 180
@@ -175,17 +320,58 @@ compose-test:
     - docker compose down -v || true
 
 
+# ---------------------------------------------------------------------------
+# publish
+# ---------------------------------------------------------------------------
+
+# Moves the tag after the tests: "latest" only from main, "vX.Y.Z" only from a release tag.
+# The three jobs below are always in the pipeline when this job is: same web/ rules, or a tag.
+web-image-publish:
+  extends: .docker-dind
+  stage: publish
+  interruptible: false
+  needs:
+    # web-image gives the image name (WEB_IMAGE_TAG); the test jobs have no artifacts to download
+    - job: web-image
+    - job: web-service-test
+      artifacts: false
+    - job: web-test
+      artifacts: false
+  rules:
+    - !reference [.rules-release, rules]
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "web"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes:
+        - web/**/*
+        - .gitlab-ci.yml
+  before_script:
+    - !reference [.docker-dind, before_script]
+    - !reference [.registry-login, before_script]
+  script:
+    - docker pull "$WEB_IMAGE_TAG"
+    - |
+      NEW_TAG=latest
+      if [ -n "$CI_COMMIT_TAG" ]; then NEW_TAG="$CI_COMMIT_TAG"; fi
+      docker tag "$WEB_IMAGE_TAG" "$WEB_IMAGE:$NEW_TAG"
+      docker push "$WEB_IMAGE:$NEW_TAG"
+  after_script:
+    - !reference [.registry-login, after_script]
+
+
+# ---------------------------------------------------------------------------
+# deploy
+# ---------------------------------------------------------------------------
+
 # Deploy only when a tag like v1.2.3 is pushed
 deploy:
+  extends: .rules-release
   stage: deploy
   image: registry.gitlab.com/gitlab-org/release-cli:latest
+  interruptible: false
   needs:
     # required the build job to have succeeded
     - job: build
       artifacts: true
-  rules:
-    # regex comparison: tag needs to have this sceme : v[Number].[Number].[Number]
-    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
   variables:
     # url where the release lives. This is needed as the artifacts expire after one week.
     PACKAGE_URL: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${APP_NAME}/${CI_COMMIT_TAG}"
@@ -211,15 +397,14 @@ deploy:
 # Publish the doxygen documentation on GitLab Pages (only for release tags)
 # The job must be called "pages" and the output folder "public", otherwise GitLab does not publish anything.
 pages:
+  extends: .rules-release
   stage: deploy
   image: alpine:latest
+  interruptible: false
   needs:
     # needs the documentation (doxygen-html/) from the build job
     - job: build
       artifacts: true
-  rules:
-    # same rule as deploy: only for tags like v1.2.3
-    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
   script:
     # GitLab Pages publishes whatever is in the "public" folder
     - mv doxygen-html public
