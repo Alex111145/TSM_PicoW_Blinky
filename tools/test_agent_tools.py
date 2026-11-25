@@ -176,26 +176,17 @@ def get_changed_files(root: Path = ROOT) -> list[str]:
             if not re.fullmatch(r"[A-Za-z0-9._/-]+", default_branch):
                 raise ValueError("invalid default branch name")
             base_ref = f"refs/remotes/origin/{default_branch}"
-            try:
-                _run_git(["rev-parse", "--verify", base_ref], root)
-                output = _run_git(["diff", "--name-only", "-z", f"{base_ref}...{after}"], root)
-            except subprocess.CalledProcessError:
-                output = _run_git(["show", "--format=", "--name-only", "-z", after], root)
+            _run_git(["rev-parse", "--verify", base_ref], root)
+            output = _run_git(["diff", "--name-only", "-z", f"{base_ref}...{after}"], root)
     elif os.environ.get("CI_PIPELINE_SOURCE") == "push":
         default_branch = os.environ.get("CI_DEFAULT_BRANCH", "main")
         if not re.fullmatch(r"[A-Za-z0-9._/-]+", default_branch):
             raise ValueError("invalid default branch name")
         base_ref = f"refs/remotes/origin/{default_branch}"
-        try:
-            _run_git(["rev-parse", "--verify", base_ref], root)
-            output = _run_git(["diff", "--name-only", "-z", f"{base_ref}...{after}"], root)
-        except subprocess.CalledProcessError:
-            output = _run_git(["show", "--format=", "--name-only", "-z", after], root)
+        _run_git(["rev-parse", "--verify", base_ref], root)
+        output = _run_git(["diff", "--name-only", "-z", f"{base_ref}...{after}"], root)
     else:
-        try:
-            output = _run_git(["diff", "--name-only", "-z", "HEAD^", after], root)
-        except subprocess.CalledProcessError:
-            output = _run_git(["show", "--format=", "--name-only", "-z", after], root)
+        output = _run_git(["diff", "--name-only", "-z", "HEAD^", after], root)
 
     return [path.decode("utf-8", errors="surrogateescape") for path in output.split(b"\0") if path]
 

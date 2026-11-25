@@ -31,7 +31,8 @@ Run only named suites using run_suite, then inspect every run with read_result.
 Never suggest shell commands, code edits, or tools other than the provided four.
 If changes are ambiguous, select all suites. Finish with a concise explanation of why
 each selected suite is relevant and summarize the results. Do not claim a suite passed
-unless read_result confirms it."""
+unless read_result confirms it. If a tool returns an error, inspect it and correct the
+call or retry within the step limit."""
 USER_PROMPT = "Inspect this push and select and run the relevant test suites."
 ALLOWED_TOOLS = {"changed_files", "list_suites", "run_suite", "read_result"}
 _FAKE_CALL_IDS = itertools.count(1)
@@ -100,14 +101,27 @@ class McpTools:
 
     async def call(self, name: str, arguments: dict[str, Any]) -> str:
         if self.session is None:
-            raise RuntimeError("MCP session has not been started")
-        result = await self.session.call_tool(name, arguments)
-        text = "\n".join(
-            item.text for item in result.content if getattr(item, "text", None)
-        )
+            return json.dumps({"error": "MCP session has not been started"})
+        try:
+            result = await self.session.call_tool(name, arguments)
+            text = "\n".join(
+                item.text for item in result.content if getattr(item, "text", None)
+            )
+        except Exception as exc:
+            return json.dumps({"error": f"{type(exc).__name__}: {exc}"})
         if result.isError:
-            raise RuntimeError(text or f"MCP tool {name} failed")
+            return json.dumps({"error": text or f"MCP tool {name} failed"})
         return text
+
+
+def _tool_error(content: str) -> str | None:
+    try:
+        payload = json.loads(content)
+    except json.JSONDecodeError:
+        return None
+    if isinstance(payload, dict) and isinstance(payload.get("error"), str):
+        return payload["error"]
+    return None
 
 
 def ask_llm(
@@ -236,6 +250,9 @@ def _tool_value(messages: list[dict[str, Any]], name: str) -> Any:
 
 
 def _llm_safe_tool_content(name: str, content: str) -> str:
+    error = _tool_error(content)
+    if error:
+        return json.dumps({"error": error})
     if name not in {"run_suite", "read_result"}:
         return content
     result = _decode_json(content)
@@ -421,12 +438,33 @@ async def run_agent(
 
     try:
         changed_content = await tools.call("changed_files", {})
-        changed = json.loads(changed_content)
-        if not isinstance(changed, list) or not all(isinstance(item, str) for item in changed):
-            raise ValueError("changed_files returned an invalid result")
+        changed_error = _tool_error(changed_content)
+        if changed_error:
+            messages.append(
+                {
+                    "role": "user",
+                    "content": f"Preflight changed_files tool error: {changed_error}. Retry if possible.",
+                }
+            )
+        else:
+            changed = json.loads(changed_content)
+            if not isinstance(changed, list) or not all(isinstance(item, str) for item in changed):
+                raise ValueError("changed_files returned an invalid result")
 
-        suite_catalog = await _read_suite_catalog(tools)
-        suites_listed = True
+        suites_content = await tools.call("list_suites", {})
+        suites_error = _tool_error(suites_content)
+        if suites_error:
+            messages.append(
+                {
+                    "role": "user",
+                    "content": f"Preflight list_suites tool error: {suites_error}. Retry if possible.",
+                }
+            )
+        else:
+            suite_catalog = json.loads(suites_content)
+            if not isinstance(suite_catalog, list) or not suite_catalog:
+                raise ValueError("list_suites returned no suites")
+            suites_listed = True
 
         for _ in range(max_steps + 1):
             message = await asyncio.to_thread(ask, settings, messages, tools.definitions())
@@ -505,6 +543,8 @@ async def run_agent(
                         "content": _llm_safe_tool_content(name, content),
                     }
                 )
+                if _tool_error(content):
+                    continue
                 if name == "changed_files":
                     changed = json.loads(content)
                     if not isinstance(changed, list) or not all(isinstance(item, str) for item in changed):
@@ -561,10 +601,17 @@ def _settings_from_env() -> dict[str, Any]:
 
 
 def render_report(report: AgentReport) -> str:
+    suites = ", ".join(sorted(report.results)) or "no suites completed"
+    if report.no_tests_needed:
+        mode = "safe fallback" if report.fallback else "LLM agent"
+        selection = f"{mode} (no suites required)"
+    else:
+        mode = "safe fallback" if report.fallback else "LLM agent"
+        selection = f"{mode} (ran: {suites})"
     lines = [
         "=== Smart CI test-agent report ===",
         f"Changed files: {', '.join(report.changed_files) if report.changed_files else '(none or unavailable)'}",
-        f"Selection: {'fallback to all suites' if report.fallback else 'LLM agent'}",
+        f"Selection: {selection}",
         f"Reason: {report.reason}",
         "Suite results:",
     ]

@@ -1,13 +1,16 @@
 import asyncio
 import json
+import sys
 import subprocess
 import tempfile
+import urllib.error
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from tools.test_agent import FakeLLM, McpTools, run_agent
-from tools import test_agent_tools
+from tools import test_agent, test_agent_tools
+from tools.test_agent import AgentReport, FakeLLM, McpTools, ask_llm, render_report, run_agent
 from tools.test_agent_tools import SUITES, SuiteRunner, path_matches
 
 
@@ -189,6 +192,7 @@ def test_llm_failure_skips_suites_for_docs_only_change():
     tools = FakeTools(["docs/master_plan.md"])
 
     def unavailable_llm(_settings, _messages, _tools):
+        _ = (_settings, _messages, _tools)
         raise TimeoutError("school LLM unavailable")
 
     report = asyncio.run(run_agent(tools, unavailable_llm))
@@ -221,12 +225,172 @@ def test_invalid_tool_call_falls_back_instead_of_running_arbitrary_command():
     assert not any(name == "run_shell" for name, _ in tools.called)
 
 
-def test_tool_step_limit_triggers_all_suite_fallback():
+def test_tool_step_limit_runs_only_suites_required_by_changed_paths():
     tools = FakeTools(["web/app/main.py"])
     report = asyncio.run(run_agent(tools, FakeLLM(), max_steps=1))
 
     assert report.fallback is True
     assert set(report.results) == {"web"}
+
+
+def test_render_report_identifies_path_fallback_and_docs_only_skip():
+    path_fallback = render_report(
+        AgentReport(fallback=True, results={"web": {"status": "passed"}})
+    )
+    docs_skip = render_report(
+        AgentReport(fallback=True, no_tests_needed=True)
+    )
+    llm_docs_skip = render_report(AgentReport(no_tests_needed=True))
+
+    assert "Selection: safe fallback (ran: web)" in path_fallback
+    assert "Selection: safe fallback (no suites required)" in docs_skip
+    assert "Selection: LLM agent (no suites required)" in llm_docs_skip
+
+
+def test_ask_llm_reports_missing_api_key():
+    with pytest.raises(RuntimeError, match="LLM_API_KEY is not configured"):
+        ask_llm({"api_key": ""}, [], [])
+
+
+def test_ask_llm_reports_http_errors_without_exposing_request_details(monkeypatch):
+    def fail_request(_request, timeout):
+        _ = (_request, timeout)
+        raise urllib.error.HTTPError(
+            "https://llm.invalid/chat/completions",
+            503,
+            "unavailable",
+            hdrs=None,
+            fp=None,
+        )
+
+    monkeypatch.setattr(test_agent.urllib.request, "urlopen", fail_request)
+
+    with pytest.raises(RuntimeError, match="LLM request failed \\(HTTPError\\)") as error:
+        ask_llm(
+            {"api_key": "test-key", "base_url": "https://llm.invalid", "timeout": 1, "model": "test"},
+            [],
+            [],
+        )
+    assert "test-key" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    ("passed", "expected_code"),
+    [(True, 0), (False, 1)],
+)
+def test_main_returns_exit_code_from_agent_report(monkeypatch, tmp_path, passed, expected_code):
+    async def fake_agent():
+        return AgentReport(no_tests_needed=passed, results={} if passed else {"web": {"status": "failed"}})
+
+    monkeypatch.setattr(test_agent, "ARTIFACT_DIR", tmp_path)
+    monkeypatch.setattr(test_agent, "_run_pipeline_agent", fake_agent)
+
+    assert test_agent.main() == expected_code
+
+
+def test_mcp_tool_error_is_returned_as_string_for_llm():
+    client = McpTools()
+
+    class FailedSession:
+        async def call_tool(self, name, arguments):
+            _ = (name, arguments)
+            return SimpleNamespace(
+                isError=True,
+                content=[SimpleNamespace(text="unknown suite")],
+            )
+
+    client.session = FailedSession()
+
+    response = asyncio.run(client.call("run_suite", {"suite_name": "unknown"}))
+
+    assert json.loads(response) == {"error": "unknown suite"}
+
+
+def test_agent_can_correct_tool_call_after_tool_error():
+    class RecoverableTools(FakeTools):
+        async def call(self, name, arguments):
+            if name == "run_suite" and arguments.get("suite_name") == "not-a-suite":
+                self.called.append((name, arguments))
+                return json.dumps({"error": "unknown suite"})
+            return await super().call(name, arguments)
+
+    tools = RecoverableTools(["web/index.html"])
+
+    def correct_after_error(_settings, messages, _definitions):
+        _ = (_settings, _definitions)
+        tool_messages = [message for message in messages if message.get("role") == "tool"]
+        suite_results = [
+            message for message in tool_messages if message.get("name") == "run_suite"
+        ]
+        suite_result = suite_results[-1] if suite_results else None
+        if suite_result is None:
+            return {
+                "tool_calls": [
+                    {
+                        "id": "bad-suite",
+                        "type": "function",
+                        "function": {
+                            "name": "run_suite",
+                            "arguments": '{"suite_name":"not-a-suite"}',
+                        },
+                    }
+                ]
+            }
+        if json.loads(suite_result["content"]).get("error"):
+            return {
+                "tool_calls": [
+                    {
+                        "id": "web-suite",
+                        "type": "function",
+                        "function": {
+                            "name": "run_suite",
+                            "arguments": '{"suite_name":"web"}',
+                        },
+                    }
+                ]
+            }
+        if not any(message.get("name") == "read_result" for message in tool_messages):
+            return {
+                "tool_calls": [
+                    {
+                        "id": "read-web",
+                        "type": "function",
+                        "function": {
+                            "name": "read_result",
+                            "arguments": '{"run_id":"run-web"}',
+                        },
+                    }
+                ]
+            }
+        return {"content": "The web suite passed."}
+
+    report = asyncio.run(run_agent(tools, correct_after_error))
+
+    assert report.fallback is False
+    assert report.results["web"]["status"] == "passed"
+    assert [arguments.get("suite_name") for name, arguments in tools.called if name == "run_suite"] == [
+        "not-a-suite",
+        "web",
+    ]
+
+
+def test_suite_runner_marks_command_timeout(monkeypatch, tmp_path):
+    suite = test_agent_tools.Suite(
+        name="slow-test",
+        description="A test suite that times out.",
+        paths=("tools/**",),
+        cwd=".",
+        commands=((sys.executable, "-c", "import time; time.sleep(2)"),),
+        timeout_seconds=1,
+    )
+    monkeypatch.setattr(test_agent_tools, "SUITES_BY_NAME", {suite.name: suite})
+    monkeypatch.setattr(test_agent_tools, "ARTIFACT_DIR", tmp_path)
+
+    result = SuiteRunner().run("slow-test")
+
+    assert result["status"] == "failed"
+    assert result["returncode"] == 124
+    assert "Suite timed out after 1 seconds" in result["log_tail"]
 
 
 def test_unknown_suite_is_rejected_by_runner():
@@ -275,6 +439,30 @@ def test_changed_files_retries_default_branch_when_before_sha_is_missing(monkeyp
         ["rev-parse", "--verify", "refs/remotes/origin/main"],
         ["diff", "--name-only", "-z", "refs/remotes/origin/main...b" + "b" * 39],
     ]
+
+
+def test_changed_files_propagates_error_when_default_branch_retry_fails(monkeypatch):
+    before = "a" * 40
+    after = "b" * 40
+    monkeypatch.setenv("CI_COMMIT_BEFORE_SHA", before)
+    monkeypatch.setenv("CI_COMMIT_SHA", after)
+    monkeypatch.setenv("CI_DEFAULT_BRANCH", "main")
+    commands = []
+
+    def fake_git(args, *_):
+        commands.append(args)
+        if args[:2] == ["rev-parse", "--verify"]:
+            return b"origin/main"
+        if args[0] == "diff":
+            raise subprocess.CalledProcessError(128, ["git", *args])
+        raise AssertionError(f"Unexpected git command: {args}")
+
+    monkeypatch.setattr(test_agent_tools, "_run_git", fake_git)
+
+    with pytest.raises(subprocess.CalledProcessError):
+        test_agent_tools.get_changed_files()
+
+    assert all(args[0] != "show" for args in commands)
 
 
 def test_first_push_compares_to_default_branch(monkeypatch):
