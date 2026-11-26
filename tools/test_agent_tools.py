@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LOG_TAIL_BYTES = 8_000
 ARTIFACT_DIR = ROOT / "test-results" / "ci-agent"
 MEMORY_FILE_NAME = "memory.json"
+RECORD_FILE_NAME = "record.json"
 TEST_RUNNER_ENV_VARS = (
     "PATH",
     "HOME",
@@ -132,6 +133,7 @@ SUITES: tuple[Suite, ...] = (
             "tools/test_agent.py",
             "tools/test_agent_tools.py",
             "tools/agent_memory.py",
+            "tools/agent_memory_sync.py",
             "tools/requirements-agent.txt",
             "tools/tests/**",
         ),

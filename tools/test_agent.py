@@ -19,6 +19,7 @@ from tools import agent_memory
 from tools.test_agent_tools import (
     ARTIFACT_DIR,
     MEMORY_FILE_NAME,
+    RECORD_FILE_NAME,
     ROOT,
     SUITES,
     SuiteRunner,
@@ -757,42 +758,26 @@ def _pull_memory() -> None:
     print(f"Shared memory loaded: {len(remote)} records", flush=True)
 
 
-def _push_memory() -> None:
-    shared = _shared_memory()
-    if shared is None:
-        return
-    memory_file = ARTIFACT_DIR / MEMORY_FILE_NAME
-    try:
-        merged = agent_memory.merge(agent_memory.download(*shared), agent_memory.load(memory_file))
-        agent_memory.upload(*shared, merged)
-        agent_memory.save(memory_file, merged)
-    except Exception as exc:
-        print(f"Shared memory not saved ({type(exc).__name__})", flush=True)
-        return
-    print(f"Shared memory saved: {len(merged)} records", flush=True)
-
-
 def _remember(report: AgentReport) -> None:
     if os.environ.get("CI", "").lower() != "true":
         return
     try:
-        agent_memory.record_run(
-            ARTIFACT_DIR / MEMORY_FILE_NAME,
-            agent_memory.make_record(
-                sha=os.environ.get("CI_COMMIT_SHA"),
-                branch=os.environ.get("CI_COMMIT_BRANCH"),
-                default_branch=os.environ.get("CI_DEFAULT_BRANCH"),
-                changed=report.changed_files,
-                results=report.results,
-                suite_names=[suite.name for suite in SUITES],
-                fallback=report.fallback,
-                reruns=report.reruns,
-            ),
+        record = agent_memory.make_record(
+            sha=os.environ.get("CI_COMMIT_SHA"),
+            branch=os.environ.get("CI_COMMIT_BRANCH"),
+            default_branch=os.environ.get("CI_DEFAULT_BRANCH"),
+            changed=report.changed_files,
+            results=report.results,
+            suite_names=[suite.name for suite in SUITES],
+            fallback=report.fallback,
+            reruns=report.reruns,
         )
+        agent_memory.record_run(ARTIFACT_DIR / MEMORY_FILE_NAME, record)
+        agent_memory.save(ARTIFACT_DIR / RECORD_FILE_NAME, [record])
     except Exception as exc:
         print(f"Memory not updated ({type(exc).__name__})", flush=True)
         return
-    _push_memory()
+    print("Memory record written for agent-memory-sync", flush=True)
 
 
 def main() -> int:
