@@ -2,7 +2,9 @@ import asyncio
 import json
 import urllib.error
 
-from tools import agent_memory, test_agent
+from pathlib import Path
+
+from tools import agent_memory, agent_memory_sync, test_agent
 from tools.test_agent import FakeLLM, render_report, run_agent
 from tools.test_agent_tools import SUITES, memory_lessons
 from tools.tests.test_test_agent import FakeTools
@@ -268,32 +270,38 @@ def test_merge_removes_duplicates_and_keeps_time_order():
     assert [record["id"] for record in merged] == ["2", "1"]
 
 
-def test_main_pulls_and_pushes_shared_memory(monkeypatch, tmp_path):
+def _ci_env(monkeypatch, token="tok"):
+    monkeypatch.setenv("CI", "true")
+    monkeypatch.setenv("CI_JOB_TOKEN", token)
+    monkeypatch.setenv("CI_API_V4_URL", "https://gitlab.example/api/v4")
+    monkeypatch.setenv("CI_PROJECT_ID", "42")
+
+
+def test_main_pulls_shared_memory_and_writes_record_without_uploading(monkeypatch, tmp_path):
     remote = [_record(["web/app/old.py"], {"web": "failed"}) | {"id": "old", "time": 1}]
-    uploaded = []
 
     async def fake_agent():
         local = agent_memory.load(tmp_path / "memory.json")
         assert [record["id"] for record in local] == ["old"]
         return test_agent.AgentReport(changed_files=["web/app/main.py"], results={"web": {"status": "passed"}})
 
+    def no_upload(*args):
+        raise AssertionError("the agent job must not upload")
+
     monkeypatch.setattr(test_agent, "ARTIFACT_DIR", tmp_path)
     monkeypatch.setattr(test_agent, "_run_pipeline_agent", fake_agent)
     monkeypatch.setattr(agent_memory, "download", lambda url, token: list(remote))
-    monkeypatch.setattr(agent_memory, "upload", lambda url, token, records: uploaded.append(records))
-    monkeypatch.setenv("CI", "true")
-    monkeypatch.setenv("CI_JOB_TOKEN", "tok")
-    monkeypatch.setenv("CI_API_V4_URL", "https://gitlab.example/api/v4")
-    monkeypatch.setenv("CI_PROJECT_ID", "42")
+    monkeypatch.setattr(agent_memory, "upload", no_upload)
+    _ci_env(monkeypatch)
 
     assert test_agent.main() == 0
-    assert len(uploaded) == 1
-    assert [record["id"] for record in uploaded[0]][0] == "old"
-    assert len(uploaded[0]) == 2
     assert len(agent_memory.load(tmp_path / "memory.json")) == 2
+    record = agent_memory.load(tmp_path / "record.json")
+    assert len(record) == 1
+    assert record[0]["changed"] == ["web/app/main.py"]
 
 
-def test_shared_memory_errors_never_fail_the_job(monkeypatch, tmp_path, capsys):
+def test_shared_memory_errors_never_fail_the_agent_job(monkeypatch, tmp_path, capsys):
     def broken(*args):
         raise urllib.error.URLError("down")
 
@@ -303,15 +311,63 @@ def test_shared_memory_errors_never_fail_the_job(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(test_agent, "ARTIFACT_DIR", tmp_path)
     monkeypatch.setattr(test_agent, "_run_pipeline_agent", fake_agent)
     monkeypatch.setattr(agent_memory, "download", broken)
-    monkeypatch.setattr(agent_memory, "upload", broken)
-    monkeypatch.setenv("CI", "true")
-    monkeypatch.setenv("CI_JOB_TOKEN", "secret-token")
-    monkeypatch.setenv("CI_API_V4_URL", "https://gitlab.example/api/v4")
-    monkeypatch.setenv("CI_PROJECT_ID", "42")
+    _ci_env(monkeypatch, "secret-token")
 
     assert test_agent.main() == 0
     out = capsys.readouterr().out
     assert "Shared memory not loaded (URLError)" in out
+    assert "secret-token" not in out
+    assert len(agent_memory.load(tmp_path / "record.json")) == 1
+
+
+def test_sync_merges_record_into_shared_memory(tmp_path):
+    record_file = tmp_path / "record.json"
+    new = _record(["web/app/main.py"], {"web": "passed"}) | {"id": "new", "time": 2}
+    agent_memory.save(record_file, [new])
+    remote = [_record(["web/app/old.py"], {"web": "failed"}) | {"id": "old", "time": 1}]
+    uploaded = []
+    env = {"CI_JOB_TOKEN": "tok", "CI_API_V4_URL": "https://gitlab.example/api/v4", "CI_PROJECT_ID": "42"}
+
+    original = (agent_memory.download, agent_memory.upload)
+    agent_memory.download = lambda url, token: list(remote)
+    agent_memory.upload = lambda url, token, records: uploaded.append((url, records))
+    try:
+        assert agent_memory_sync.sync(record_file, env) == 0
+        assert agent_memory_sync.sync(record_file, env | {"CI_JOB_TOKEN": ""}) == 0
+    finally:
+        agent_memory.download, agent_memory.upload = original
+
+    assert len(uploaded) == 1
+    url, records = uploaded[0]
+    assert url.endswith("/projects/42/packages/generic/ci-agent-memory/1.0.0/memory.json")
+    assert [record["id"] for record in records] == ["old", "new"]
+
+
+def test_sync_without_record_does_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(agent_memory, "download", lambda *args: (_ for _ in ()).throw(AssertionError("no download")))
+    env = {"CI_JOB_TOKEN": "tok", "CI_API_V4_URL": "https://gitlab.example/api/v4", "CI_PROJECT_ID": "42"}
+    assert agent_memory_sync.sync(tmp_path / "record.json", env) == 0
+
+
+def test_sync_reports_registry_error_without_token(tmp_path, monkeypatch, capsys):
+    record_file = tmp_path / "record.json"
+    agent_memory.save(record_file, [_record(["web/app/main.py"], {"web": "passed"})])
+
+    def broken(*args):
+        raise urllib.error.URLError("down")
+
+    monkeypatch.setattr(agent_memory, "download", broken)
+    env = {"CI_JOB_TOKEN": "secret-token", "CI_API_V4_URL": "https://gitlab.example/api/v4", "CI_PROJECT_ID": "42"}
+    assert agent_memory_sync.sync(record_file, env) == 1
+    out = capsys.readouterr().out
     assert "Shared memory not saved (URLError)" in out
     assert "secret-token" not in out
-    assert len(agent_memory.load(tmp_path / "memory.json")) == 1
+
+
+def test_sync_module_does_not_need_mcp():
+    import subprocess
+    import sys
+
+    code = "import sys; sys.modules['mcp'] = None; import tools.agent_memory_sync"
+    result = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[2], capture_output=True)
+    assert result.returncode == 0, result.stderr.decode()

@@ -373,6 +373,22 @@ smart-test-agent:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH'
 
 
+agent-memory-sync:
+  stage: publish
+  image: python:3.12-slim
+  timeout: 5 minutes
+  needs:
+    - job: smart-test-agent
+      artifacts: true
+  resource_group: ci-agent-memory
+  allow_failure: true
+  script:
+    - python -m tools.agent_memory_sync
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH'
+      when: always
+
+
 compose-test:
   extends: [.docker-dind, .rules-compose]
   stage: test
