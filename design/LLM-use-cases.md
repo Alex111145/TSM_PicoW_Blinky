@@ -72,6 +72,7 @@ Two use cases, as required: one with simple MCP tool calling and one with an LLM
 | `list_suites` | test suites of the repository and the folders they cover |
 | `run_suite` | runs one suite from the list (fixed commands only) |
 | `read_result` | status and result metadata for a suite; full logs stay in CI artifacts and are not sent to the LLM |
+| `read_memory` | lessons learned from past runs for the folders changed by the push (suites that often fail, suites skipped before a failure on `main`, flaky suites); read-only |
 
 **Guardrails.**
 - At most 12 tool calls, timeout per suite.

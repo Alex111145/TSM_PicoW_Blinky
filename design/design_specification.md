@@ -335,8 +335,12 @@ flowchart LR
     websvc --> publish["<b>web-image-publish</b> (main, tags)<br/>tags the tested image<br/>latest / vX.Y.Z"]
     webtest --> publish
     publish --> reg
-    gl --> agent["<b>smart-test-agent</b> (#42)<br/>MCP tools + path guardrails,<br/>selects host-side test suites"]
+    gl --> agent["<b>smart-test-agent</b> (#42)<br/>MCP tools + path guardrails,<br/>selects host-side test suites,<br/>reads lessons of past runs"]
     agent --> llm["<b>School LLM</b><br/>test-suite selection"]
+    pkg[("<b>GitLab Package Registry</b><br/>ci-agent-memory/memory.json")]
+    pkg -- "download at job start" --> agent
+    agent -- "record.json (artifact)" --> sync["<b>agent-memory-sync</b><br/>resource_group: one at a time,<br/>merge + upload"]
+    sync --> pkg
     build --> release["<b>deploy / pages</b> (tags)<br/>package registry, release, GitLab Pages"]
 ```
 
@@ -352,7 +356,7 @@ The web image is built once per commit, tested as a running service (`web-servic
 | Frontend | HTML + JavaScript, Chart.js 4 |
 | LLM | school LiteLLM (`qwen3.8:27b`), OpenAI-compatible chat completions with tools; Ollama `qwen3.5:9b` offline |
 | Web tests | pytest, Playwright (headless Chromium), fakes for LLM and MCP tools |
-| CI test selection | Python MCP server/client, school LLM, fixed allowlisted suite runner, path-based guardrails and all-suite fallback |
+| CI test selection | Python MCP server/client, school LLM, fixed allowlisted suite runner, path-based guardrails and all-suite fallback; memory of past runs in the GitLab Package Registry, uploads serialized with a `resource_group` |
 | Containers / CI | Docker (firmware build image, web image), Docker Compose with two services `mosquitto` + `web` (#40), GitLab CI (Docker-in-Docker runner; self-hosted runner `pico-board` for the on-target tests), GitLab Container Registry (web image, MR !39), Package Registry (`.uf2`), GitLab Pages |
 
 ## 8. Kruchten 4+1 used as a checklist
