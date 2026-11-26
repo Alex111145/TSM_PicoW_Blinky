@@ -79,6 +79,18 @@ Two use cases, as required: one with simple MCP tool calling and one with an LLM
 - A trusted path mapping adds any required suites omitted by the LLM; unknown paths and pushes to `main` run all suites. Recognized documentation-only changes can skip suites.
 - If the LLM is not reachable or gives no valid plan: run **all** suites (safe fallback).
 - No secrets or source contents in the prompt; `LLM_API_KEY` is a masked, unprotected CI/CD variable and only changed paths and test-result metadata are sent.
-- No memory between pipelines for now (optional in the course, not needed for this use case).
+- Memory between pipelines is read-only advice for the LLM and can only add suites, never remove required ones (see **Memory** below).
+
+**Memory (added after the professor's feedback of 26 Nov 2026).** Prof. Ingram suggested considering the added value of a memory mechanism, so that the agent learns from past actions and their outcomes and improves its future decisions. Without memory every pipeline starts from zero: the agent cannot know that a change in `web/app/mcp_server.py` broke the frontend tests twice last week, or that a suite it skipped later failed on `main`.
+
+Design:
+
+- **What is stored.** After each run the agent appends one record to a small JSON file: commit SHA, branch, changed paths (paths only), selected suites with the reason, result per suite (pass / fail / timeout, duration) and, for pushes to `main`, whether a suite the agent had skipped on the feature branch failed after the merge (a "missed failure").
+- **Where it is stored.** `test-results/ci-agent/memory.json`, kept between pipelines with the GitLab CI cache (key `ci-agent-memory`) and also saved as a job artifact. Only the last 200 records are kept; nothing is committed to git.
+- **How the agent uses it.** A new read-only MCP tool `read_memory(paths)` returns, for the changed paths, aggregated lessons instead of raw records: "suite X failed in N of the last M runs that touched this folder", "suite Y was skipped and the failure was found later on `main`", "suite Z is flaky (failed and then passed on the same commit)". The agent calls it after `changed_files` and before deciding.
+- **What changes in the decision.** Lessons can only make the selection safer: they add a suite that is often broken by these paths, or ask to re-run a suite that is known to be flaky before reporting a failure. The path guardrail stays the last word: memory never removes a suite required by the path mapping, and unknown paths still run all suites.
+- **Learning loop.** Action (selected suites) → outcome (results, missed failures on `main`) → stored lesson → better selection next time. The report in the job log says which lessons were used.
+- **Guardrails for memory.** Paths and result metadata only, no source code, logs or secrets (same rule as for the prompt). The tool counts at most once against the 12-call limit. If the cache is missing or the file is invalid, the agent works as today, without memory.
+- **How we check it helps.** Count, over the remaining pipelines, missed failures and suites run per push with and without `read_memory` (`FAKE_LLM=true` gives a deterministic baseline). Memory is worth keeping only if missed failures go down without running every suite.
 
 **Note.** Both use cases are deliberate over-engineering for a project of this size, as discussed in the course: see the critical assessment in the design specification.
