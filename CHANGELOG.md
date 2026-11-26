@@ -12,6 +12,7 @@ Versions before 0.2.1 were not tracked here.
 - On-target firmware tests (Unity, CTest, J-Link) on a self-hosted runner, enabled with the CI/CD variable `PICO_RUNNER`.
 - CI: web image built with Docker-in-Docker and pushed to the GitLab Container Registry (`web:latest` on `main`, `web:vX.Y.Z` on tags), tested as a GitLab service, `compose-test` of the whole system, commit-message check, job templates and `workflow` rules.
 - CI: smart test-selection agent (`smart-test-agent`) that chooses the test suites of a push through MCP tools and the school LLM, with path guardrails and a fallback.
+- CI: memory of past runs for the test-selection agent (professor's feedback): lessons per folder (suites that often fail, suites skipped before a failure on `main`, flaky suites) through the MCP tool `read_memory`; shared through the Package Registry, uploads serialized by the job `agent-memory-sync` (`resource_group`).
 - Design specification (C4 levels 1–3, deployment, 4+1 checklist, LLM use cases), branching strategy (`ci-strategy.md`) and Planning Poker retrospective.
 
 ### Changed
