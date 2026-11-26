@@ -61,7 +61,7 @@ flowchart TB
     sys -- "asks for a recommendation,<br/>gets tool calls / text [HTTPS]" --> llm
     dev -- "pushes code, manages issues" --> gitlab
     gitlab -- "builds and releases the firmware,<br/>runs the tests on the board" --> sys
-    gitlab --> agent["CI job: MCP test-selection agent<br/>changed paths → selected test suites"]
+    gitlab --> agent["CI job: MCP test-selection agent<br/>changed paths → selected test suites,<br/>reads lessons of past runs"]
     agent --> llm
 ```
 
