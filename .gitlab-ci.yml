@@ -356,6 +356,12 @@ smart-test-agent:
   script:
     - git fetch origin "+refs/heads/${CI_DEFAULT_BRANCH}:refs/remotes/origin/${CI_DEFAULT_BRANCH}"
     - python -m tools.test_agent
+  cache:
+    key: ci-agent-memory
+    paths:
+      - test-results/ci-agent/memory.json
+    when: always
+    unprotect: true
   artifacts:
     when: always
     reports:

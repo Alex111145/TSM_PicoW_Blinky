@@ -15,8 +15,10 @@ from typing import Any, Protocol
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
+from tools import agent_memory
 from tools.test_agent_tools import (
     ARTIFACT_DIR,
+    MEMORY_FILE_NAME,
     ROOT,
     SUITES,
     SuiteRunner,
@@ -28,13 +30,15 @@ MAX_STEPS = 12
 SYSTEM_PROMPT = """You are a CI test-selection agent. Choose the smallest safe set of suites
 affected by the changed file paths. Use changed_files and list_suites before deciding.
 Run only named suites using run_suite, then inspect every run with read_result.
-Never suggest shell commands, code edits, or tools other than the provided four.
+Never suggest shell commands, code edits, or tools other than the provided ones.
+Lessons from read_memory describe past runs: treat them as advice to add suites, never
+as a reason to skip a suite that the changed paths require.
 If changes are ambiguous, select all suites. Finish with a concise explanation of why
 each selected suite is relevant and summarize the results. Do not claim a suite passed
 unless read_result confirms it. If a tool returns an error, inspect it and correct the
 call or retry within the step limit."""
 USER_PROMPT = "Inspect this push and select and run the relevant test suites."
-ALLOWED_TOOLS = {"changed_files", "list_suites", "run_suite", "read_result"}
+ALLOWED_TOOLS = {"changed_files", "list_suites", "run_suite", "read_result", "read_memory"}
 _FAKE_CALL_IDS = itertools.count(1)
 MCP_ENV_VARS = (
     "PATH",
@@ -310,6 +314,8 @@ class AgentReport:
     results: dict[str, dict[str, Any]] = field(default_factory=dict)
     fallback: bool = False
     no_tests_needed: bool = False
+    lessons: list[str] = field(default_factory=list)
+    reruns: dict[str, str] = field(default_factory=dict)
 
     @property
     def passed(self) -> bool:
@@ -359,6 +365,7 @@ async def _fallback_required(
     branch: str | None,
     default_branch: str | None,
     completed_runs: dict[str, str] | None = None,
+    memory_adds: set[str] | None = None,
 ) -> AgentReport:
     try:
         required = _required_suites(
@@ -367,6 +374,7 @@ async def _fallback_required(
             branch=branch,
             default_branch=default_branch,
         )
+        required |= _memory_suites(memory_adds, suite_catalog)
     except Exception:
         return await _fallback_all(
             tools,
@@ -415,6 +423,47 @@ def _fallback_direct(cause: str, changed_files: list[str] | None = None) -> Agen
     return report
 
 
+def _memory_suites(memory_adds: set[str] | None, suite_catalog: list[dict[str, Any]]) -> set[str]:
+    return set(memory_adds or ()) & {suite["name"] for suite in suite_catalog}
+
+
+async def _read_lessons(tools: ToolClient) -> list[dict[str, Any]]:
+    try:
+        content = await tools.call("read_memory", {})
+        if _tool_error(content):
+            return []
+        found = json.loads(content)
+    except Exception:
+        return []
+    if not isinstance(found, list):
+        return []
+    return [
+        lesson
+        for lesson in found
+        if isinstance(lesson, dict)
+        and lesson.get("suite") in {suite.name for suite in SUITES}
+        and lesson.get("action") in {"add", "rerun"}
+        and isinstance(lesson.get("kind"), str)
+        and isinstance(lesson.get("evidence"), str)
+    ]
+
+
+async def _rerun_flaky(tools: ToolClient, report: AgentReport, flaky: set[str]) -> None:
+    for suite_name in sorted(flaky):
+        result = report.results.get(suite_name)
+        if not result or result.get("status") != "failed":
+            continue
+        try:
+            run = json.loads(await tools.call("run_suite", {"suite_name": suite_name}))
+            rerun = json.loads(await tools.call("read_result", {"run_id": run["run_id"]}))
+        except Exception:
+            continue
+        if rerun.get("status") not in {"passed", "failed"}:
+            continue
+        report.reruns[suite_name] = rerun["status"]
+        report.results[suite_name] = rerun
+
+
 async def run_agent(
     tools: ToolClient,
     ask: AskFunction,
@@ -423,11 +472,37 @@ async def run_agent(
     branch: str | None = None,
     default_branch: str | None = None,
 ) -> AgentReport:
+    lessons = await _read_lessons(tools)
+    report = await _run_agent_core(
+        tools, ask, settings, max_steps, branch, default_branch, lessons
+    )
+    report.lessons = agent_memory.describe(lessons)
+    await _rerun_flaky(tools, report, agent_memory.suites_to_rerun(lessons))
+    return report
+
+
+async def _run_agent_core(
+    tools: ToolClient,
+    ask: AskFunction,
+    settings: dict[str, Any] | None,
+    max_steps: int,
+    branch: str | None,
+    default_branch: str | None,
+    lessons: list[dict[str, Any]],
+) -> AgentReport:
     settings = settings or {}
+    memory_adds = agent_memory.suites_to_add(lessons)
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": USER_PROMPT},
     ]
+    if lessons:
+        messages.append(
+            {
+                "role": "user",
+                "content": "Lessons from past runs (read_memory): " + json.dumps(lessons),
+            }
+        )
     changed: list[str] | None = None
     suites_listed = False
     suite_catalog: list[dict[str, Any]] = []
@@ -482,6 +557,8 @@ async def run_agent(
                     branch=branch or os.environ.get("CI_COMMIT_BRANCH"),
                     default_branch=default_branch or os.environ.get("CI_DEFAULT_BRANCH"),
                 )
+                from_memory = _memory_suites(memory_adds, suite_catalog) - required
+                required |= from_memory
                 missing = required - completed_runs.keys()
                 for suite_name in sorted(missing):
                     run = json.loads(await tools.call("run_suite", {"suite_name": suite_name}))
@@ -494,10 +571,16 @@ async def run_agent(
                         raise ValueError("read_result returned an invalid status")
                     result_reads.add(run_id)
                     result_data[run_id] = result
-                if missing:
+                if missing - from_memory:
                     reason += (
                         " Required suites added by guardrail: "
-                        + ", ".join(sorted(missing))
+                        + ", ".join(sorted(missing - from_memory))
+                        + "."
+                    )
+                if missing & from_memory:
+                    reason += (
+                        " Suites added from memory of past runs: "
+                        + ", ".join(sorted(missing & from_memory))
                         + "."
                     )
 
@@ -583,6 +666,7 @@ async def run_agent(
                 branch=branch or os.environ.get("CI_COMMIT_BRANCH"),
                 default_branch=default_branch or os.environ.get("CI_DEFAULT_BRANCH"),
                 completed_runs=completed_runs,
+                memory_adds=memory_adds,
             )
         return await _fallback_all(tools, detail, changed, completed_runs)
 
@@ -613,8 +697,15 @@ def render_report(report: AgentReport) -> str:
         f"Changed files: {', '.join(report.changed_files) if report.changed_files else '(none or unavailable)'}",
         f"Selection: {selection}",
         f"Reason: {report.reason}",
-        "Suite results:",
     ]
+    if report.lessons:
+        lines.append("Memory lessons:")
+        lines.extend(f"- {lesson}" for lesson in report.lessons)
+    else:
+        lines.append("Memory lessons: none for these folders")
+    for name, status in sorted(report.reruns.items()):
+        lines.append(f"Re-run of known flaky suite {name}: {status}")
+    lines.append("Suite results:")
     if not report.results:
         lines.append("- No suite results available.")
     for name, result in report.results.items():
@@ -642,6 +733,27 @@ async def _run_pipeline_agent() -> AgentReport:
         return await run_agent(tools, ask, _settings_from_env())
 
 
+def _remember(report: AgentReport) -> None:
+    if os.environ.get("CI", "").lower() != "true":
+        return
+    try:
+        agent_memory.record_run(
+            ARTIFACT_DIR / MEMORY_FILE_NAME,
+            agent_memory.make_record(
+                sha=os.environ.get("CI_COMMIT_SHA"),
+                branch=os.environ.get("CI_COMMIT_BRANCH"),
+                default_branch=os.environ.get("CI_DEFAULT_BRANCH"),
+                changed=report.changed_files,
+                results=report.results,
+                suite_names=[suite.name for suite in SUITES],
+                fallback=report.fallback,
+                reruns=report.reruns,
+            ),
+        )
+    except Exception as exc:
+        print(f"Memory not updated ({type(exc).__name__})", flush=True)
+
+
 def main() -> int:
     ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
     junit_report = ARTIFACT_DIR / "web-report.xml"
@@ -659,6 +771,7 @@ def main() -> int:
             changed,
         )
     print(render_report(report), flush=True)
+    _remember(report)
     return 0 if report.passed else 1
 
 
