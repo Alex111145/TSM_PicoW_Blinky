@@ -529,7 +529,7 @@ def test_path_matches(path, pattern, expected):
     assert path_matches(path, pattern) is expected
 
 
-def test_mcp_server_exposes_only_four_read_and_test_tools():
+def test_mcp_server_exposes_only_read_and_test_tools():
     async def get_names():
         client = McpTools()
         from contextlib import AsyncExitStack
@@ -543,4 +543,5 @@ def test_mcp_server_exposes_only_four_read_and_test_tools():
         "list_suites",
         "run_suite",
         "read_result",
+        "read_memory",
     }
