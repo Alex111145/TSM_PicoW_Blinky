@@ -17,9 +17,13 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
+from tools import agent_memory
+
 ROOT = Path(__file__).resolve().parents[1]
 LOG_TAIL_BYTES = 8_000
 ARTIFACT_DIR = ROOT / "test-results" / "ci-agent"
+MEMORY_FILE_NAME = "memory.json"
+RECORD_FILE_NAME = "record.json"
 TEST_RUNNER_ENV_VARS = (
     "PATH",
     "HOME",
@@ -128,6 +132,8 @@ SUITES: tuple[Suite, ...] = (
         paths=(
             "tools/test_agent.py",
             "tools/test_agent_tools.py",
+            "tools/agent_memory.py",
+            "tools/agent_memory_sync.py",
             "tools/requirements-agent.txt",
             "tools/tests/**",
         ),
@@ -351,6 +357,18 @@ def run_suite(suite_name: str) -> str:
 def read_result(run_id: str) -> str:
     """Read the status and bounded log tail for a run_suite result."""
     return _json(_runner.read(run_id))
+
+
+def memory_lessons(changed: list[str], memory_file: Path | None = None) -> list[dict[str, Any]]:
+    memory_file = memory_file or ARTIFACT_DIR / MEMORY_FILE_NAME
+    records = agent_memory.load(memory_file)
+    return agent_memory.lessons(records, changed, SUITES_BY_NAME)
+
+
+@mcp.tool()
+def read_memory() -> str:
+    """Read lessons learned from past runs for the folders changed by this push: suites that often fail, suites skipped before a failure on the default branch, flaky suites. Paths and result metadata only."""
+    return _json(memory_lessons(get_changed_files()))
 
 
 if __name__ == "__main__":

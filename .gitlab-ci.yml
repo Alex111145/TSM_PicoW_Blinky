@@ -379,6 +379,12 @@ smart-test-agent:
   script:
     - git fetch origin "+refs/heads/${CI_DEFAULT_BRANCH}:refs/remotes/origin/${CI_DEFAULT_BRANCH}"
     - python -m tools.test_agent
+  cache:
+    key: ci-agent-memory
+    paths:
+      - test-results/ci-agent/memory.json
+    when: always
+    unprotect: true
   artifacts:
     when: always
     reports:
@@ -388,6 +394,22 @@ smart-test-agent:
     expire_in: 1 week
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH'
+
+
+agent-memory-sync:
+  stage: publish
+  image: python:3.12-slim
+  timeout: 5 minutes
+  needs:
+    - job: smart-test-agent
+      artifacts: true
+  resource_group: ci-agent-memory
+  allow_failure: true
+  script:
+    - python -m tools.agent_memory_sync
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH'
+      when: always
 
 
 compose-test:
