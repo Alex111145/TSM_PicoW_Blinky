@@ -19,8 +19,8 @@ Stages: `lint` → `build` → `test` → `publish` → `deploy`. Jobs with `nee
 ```
 lint     commit-lint
 build    build                web-image
-test     test-on-target       web-test      web-frontend-test  web-service-test   smart-test-agent   compose-test
-publish                                     web-image-publish                                       agent-memory-sync
+test     test-on-target       firmware-host-test   web-test      web-frontend-test  web-service-test   smart-test-agent   compose-test
+publish                                                          web-image-publish                                       agent-memory-sync
 deploy   deploy   pages
 ```
 
@@ -30,6 +30,7 @@ deploy   deploy   pages
 | `build` | build | none | firmware rules |
 | `web-image` | build | none | web rules |
 | `test-on-target` | test | none | firmware rules, `PICO_RUNNER` = 1 |
+| `firmware-host-test` | test | none | firmware rules |
 | `web-test` | test | none | every pipeline |
 | `web-frontend-test` | test | none | every pipeline |
 | `web-service-test` | test | `web-image` | web rules |
@@ -80,7 +81,8 @@ The web image jobs, `web-test`, and `compose-test` do not need the Pico runner. 
 - **web-frontend-test**: runs the Cypress unit tests of the dashboard page (`web/frontend-tests/`) in the image `cypress/included`; spec output in the log, JUnit report in the merge request. The npm cache is keyed on `package-lock.json`. Runs in every pipeline.
 - **deploy** (tags only): uploads the `.uf2` to the Package Registry and creates a GitLab Release with `CHANGELOG.md` as description and the `.uf2` as download link.
 - **pages** (tags only): publishes the Doxygen documentation on GitLab Pages.
-- **test-on-target**: runs the Unity tests (`Led`, `Sensor`, `DNS`) on the real Pico W with CTest + JRun, on the self-hosted runner `pico-board`. The CTest logs (`firmware/build/Test/Testing/`) are kept as artifacts.
+- **test-on-target**: runs the Unity tests (`Led`, `Sensor`, `DNS`) on the real Pico W with CTest + JRun, on the self-hosted runner `pico-board`. The CTest logs (`firmware/build/Test/Testing/`) are kept as artifacts and the JUnit report is shown in the merge request.
+- **firmware-host-test**: builds the firmware unit tests natively (CMake preset `HostTest`, no Pico SDK, no board) in `ubuntu:24.04` and runs them with CTest; JUnit report in the merge request. It runs with the same rules as `build`, independently of `smart-test-agent`, so the host tests always gate a firmware change.
 
 ## Docker images in the Container Registry
 
