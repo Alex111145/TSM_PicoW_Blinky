@@ -733,6 +733,45 @@ async def _run_pipeline_agent() -> AgentReport:
         return await run_agent(tools, ask, _settings_from_env())
 
 
+def _shared_memory() -> tuple[str, str] | None:
+    if os.environ.get("CI", "").lower() != "true":
+        return None
+    url = agent_memory.shared_url(os.environ)
+    token = os.environ.get("CI_JOB_TOKEN")
+    if not url or not token:
+        return None
+    return url, token
+
+
+def _pull_memory() -> None:
+    shared = _shared_memory()
+    if shared is None:
+        return
+    memory_file = ARTIFACT_DIR / MEMORY_FILE_NAME
+    try:
+        remote = agent_memory.download(*shared)
+        agent_memory.save(memory_file, agent_memory.merge(agent_memory.load(memory_file), remote))
+    except Exception as exc:
+        print(f"Shared memory not loaded ({type(exc).__name__})", flush=True)
+        return
+    print(f"Shared memory loaded: {len(remote)} records", flush=True)
+
+
+def _push_memory() -> None:
+    shared = _shared_memory()
+    if shared is None:
+        return
+    memory_file = ARTIFACT_DIR / MEMORY_FILE_NAME
+    try:
+        merged = agent_memory.merge(agent_memory.download(*shared), agent_memory.load(memory_file))
+        agent_memory.upload(*shared, merged)
+        agent_memory.save(memory_file, merged)
+    except Exception as exc:
+        print(f"Shared memory not saved ({type(exc).__name__})", flush=True)
+        return
+    print(f"Shared memory saved: {len(merged)} records", flush=True)
+
+
 def _remember(report: AgentReport) -> None:
     if os.environ.get("CI", "").lower() != "true":
         return
@@ -752,6 +791,8 @@ def _remember(report: AgentReport) -> None:
         )
     except Exception as exc:
         print(f"Memory not updated ({type(exc).__name__})", flush=True)
+        return
+    _push_memory()
 
 
 def main() -> int:
@@ -759,6 +800,7 @@ def main() -> int:
     junit_report = ARTIFACT_DIR / "web-report.xml"
     if not junit_report.exists():
         junit_report.write_text("<testsuites />\n", encoding="utf-8")
+    _pull_memory()
     try:
         report = asyncio.run(_run_pipeline_agent())
     except Exception as exc:

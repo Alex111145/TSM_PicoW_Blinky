@@ -1,5 +1,6 @@
 import asyncio
 import json
+import urllib.error
 
 from tools import agent_memory, test_agent
 from tools.test_agent import FakeLLM, render_report, run_agent
@@ -190,6 +191,7 @@ def test_main_records_run_in_memory_only_in_ci(monkeypatch, tmp_path):
     monkeypatch.setattr(test_agent, "ARTIFACT_DIR", tmp_path)
     monkeypatch.setattr(test_agent, "_run_pipeline_agent", fake_agent)
     monkeypatch.delenv("CI", raising=False)
+    monkeypatch.delenv("CI_JOB_TOKEN", raising=False)
     test_agent.main()
     assert not (tmp_path / "memory.json").exists()
 
@@ -201,3 +203,115 @@ def test_main_records_run_in_memory_only_in_ci(monkeypatch, tmp_path):
     assert len(records) == 1
     assert records[0]["results"] == {"web": {"status": "passed", "duration_seconds": 0}}
     assert records[0]["main"] is False
+
+
+class FakeResponse:
+    def __init__(self, body=b"[]", status=200):
+        self.body = body
+        self.status = status
+
+    def read(self):
+        return self.body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+
+def test_shared_url_uses_generic_package_registry():
+    env = {"CI_API_V4_URL": "https://gitlab.example/api/v4", "CI_PROJECT_ID": "42"}
+    assert agent_memory.shared_url(env) == (
+        "https://gitlab.example/api/v4/projects/42/packages/generic/ci-agent-memory/1.0.0/memory.json"
+    )
+    assert agent_memory.shared_url({}) is None
+    assert agent_memory.shared_url({"CI_API_V4_URL": "x", "CI_PROJECT_ID": "../1"}) is None
+
+
+def test_download_sends_job_token_and_treats_404_as_empty():
+    seen = []
+
+    def opener(request, timeout):
+        seen.append((request.get_method(), request.full_url, request.get_header("Job-token")))
+        return FakeResponse(json.dumps([_record(["web/app/a.py"], {"web": "passed"}), {"bad": 1}]).encode())
+
+    records = agent_memory.download("https://gitlab.example/m.json", "tok", opener)
+    assert len(records) == 1
+    assert seen == [("GET", "https://gitlab.example/m.json", "tok")]
+
+    def missing(request, timeout):
+        raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, None)
+
+    assert agent_memory.download("https://gitlab.example/m.json", "tok", missing) == []
+
+
+def test_upload_puts_records_with_job_token():
+    sent = {}
+
+    def opener(request, timeout):
+        sent["method"] = request.get_method()
+        sent["token"] = request.get_header("Job-token")
+        sent["body"] = json.loads(request.data)
+        return FakeResponse(status=201)
+
+    agent_memory.upload("https://gitlab.example/m.json", "tok", [_record(["web/app/a.py"], {"web": "passed"})], opener)
+    assert sent["method"] == "PUT"
+    assert sent["token"] == "tok"
+    assert len(sent["body"]) == 1
+
+
+def test_merge_removes_duplicates_and_keeps_time_order():
+    first = _record(["web/app/a.py"], {"web": "passed"}) | {"id": "1", "time": 2}
+    second = _record(["web/app/b.py"], {"web": "failed"}) | {"id": "2", "time": 1}
+    merged = agent_memory.merge([first], [second, first])
+    assert [record["id"] for record in merged] == ["2", "1"]
+
+
+def test_main_pulls_and_pushes_shared_memory(monkeypatch, tmp_path):
+    remote = [_record(["web/app/old.py"], {"web": "failed"}) | {"id": "old", "time": 1}]
+    uploaded = []
+
+    async def fake_agent():
+        local = agent_memory.load(tmp_path / "memory.json")
+        assert [record["id"] for record in local] == ["old"]
+        return test_agent.AgentReport(changed_files=["web/app/main.py"], results={"web": {"status": "passed"}})
+
+    monkeypatch.setattr(test_agent, "ARTIFACT_DIR", tmp_path)
+    monkeypatch.setattr(test_agent, "_run_pipeline_agent", fake_agent)
+    monkeypatch.setattr(agent_memory, "download", lambda url, token: list(remote))
+    monkeypatch.setattr(agent_memory, "upload", lambda url, token, records: uploaded.append(records))
+    monkeypatch.setenv("CI", "true")
+    monkeypatch.setenv("CI_JOB_TOKEN", "tok")
+    monkeypatch.setenv("CI_API_V4_URL", "https://gitlab.example/api/v4")
+    monkeypatch.setenv("CI_PROJECT_ID", "42")
+
+    assert test_agent.main() == 0
+    assert len(uploaded) == 1
+    assert [record["id"] for record in uploaded[0]][0] == "old"
+    assert len(uploaded[0]) == 2
+    assert len(agent_memory.load(tmp_path / "memory.json")) == 2
+
+
+def test_shared_memory_errors_never_fail_the_job(monkeypatch, tmp_path, capsys):
+    def broken(*args):
+        raise urllib.error.URLError("down")
+
+    async def fake_agent():
+        return test_agent.AgentReport(changed_files=["web/app/main.py"], results={"web": {"status": "passed"}})
+
+    monkeypatch.setattr(test_agent, "ARTIFACT_DIR", tmp_path)
+    monkeypatch.setattr(test_agent, "_run_pipeline_agent", fake_agent)
+    monkeypatch.setattr(agent_memory, "download", broken)
+    monkeypatch.setattr(agent_memory, "upload", broken)
+    monkeypatch.setenv("CI", "true")
+    monkeypatch.setenv("CI_JOB_TOKEN", "secret-token")
+    monkeypatch.setenv("CI_API_V4_URL", "https://gitlab.example/api/v4")
+    monkeypatch.setenv("CI_PROJECT_ID", "42")
+
+    assert test_agent.main() == 0
+    out = capsys.readouterr().out
+    assert "Shared memory not loaded (URLError)" in out
+    assert "Shared memory not saved (URLError)" in out
+    assert "secret-token" not in out
+    assert len(agent_memory.load(tmp_path / "memory.json")) == 1

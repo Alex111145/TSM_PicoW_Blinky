@@ -4,10 +4,17 @@ import json
 import os
 import tempfile
 import time
+import urllib.error
+import urllib.request
+import uuid
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable, Mapping
 
 MAX_RECORDS = 200
+PACKAGE_NAME = "ci-agent-memory"
+PACKAGE_VERSION = "1.0.0"
+PACKAGE_FILE = "memory.json"
+HTTP_TIMEOUT = 20
 WINDOW = 20
 OFTEN_FAILS_MIN = 2
 OFTEN_FAILS_RATIO = 0.3
@@ -63,6 +70,7 @@ def make_record(
     reruns: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     return {
+        "id": uuid.uuid4().hex,
         "sha": sha or "",
         "branch": branch or "",
         "main": bool(default_branch) and branch == default_branch,
@@ -85,6 +93,63 @@ def record_run(memory_file: Path, record: dict[str, Any]) -> None:
     records = load(memory_file)
     records.append(record)
     save(memory_file, records)
+
+
+def _record_key(record: dict[str, Any]) -> str:
+    return record.get("id") or json.dumps(record, sort_keys=True)
+
+
+def merge(*groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    unique: dict[str, dict[str, Any]] = {}
+    for group in groups:
+        for record in group:
+            if _valid_record(record):
+                unique.setdefault(_record_key(record), record)
+    ordered = sorted(unique.values(), key=lambda record: record.get("time", 0))
+    return ordered[-MAX_RECORDS:]
+
+
+def shared_url(env: Mapping[str, str]) -> str | None:
+    api = env.get("CI_API_V4_URL")
+    project = env.get("CI_PROJECT_ID")
+    if not api or not project or not project.isdigit():
+        return None
+    return (
+        f"{api.rstrip('/')}/projects/{project}/packages/generic/"
+        f"{PACKAGE_NAME}/{PACKAGE_VERSION}/{PACKAGE_FILE}"
+    )
+
+
+def download(url: str, token: str, opener: Callable[..., Any] = urllib.request.urlopen) -> list[dict[str, Any]]:
+    request = urllib.request.Request(url, headers={"JOB-TOKEN": token}, method="GET")
+    try:
+        with opener(request, timeout=HTTP_TIMEOUT) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return []
+        raise
+    if not isinstance(data, list):
+        raise ValueError("shared memory is not a list")
+    return [record for record in data if _valid_record(record)]
+
+
+def upload(
+    url: str,
+    token: str,
+    records: list[dict[str, Any]],
+    opener: Callable[..., Any] = urllib.request.urlopen,
+) -> None:
+    body = json.dumps(records[-MAX_RECORDS:], ensure_ascii=False).encode("utf-8")
+    request = urllib.request.Request(
+        url,
+        data=body,
+        headers={"JOB-TOKEN": token, "Content-Type": "application/octet-stream"},
+        method="PUT",
+    )
+    with opener(request, timeout=HTTP_TIMEOUT) as response:
+        if response.status not in {200, 201}:
+            raise RuntimeError(f"upload returned HTTP {response.status}")
 
 
 def _failed(record: dict[str, Any], suite: str) -> bool:
