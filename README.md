@@ -120,6 +120,56 @@ mosquitto_sub -h localhost -p 1883 -u 'your-mqtt-user' -P 'your-mqtt-password' -
 
 See [`broker/README.md`](broker/README.md) for the broker configuration and Windows instructions, and [`web/README.md`](web/README.md) for local web development and application details.
 
+## Testing Guide
+
+### Firmware host tests
+
+These native tests run on the development computer; they do not need a Pico, J-Link, or Pico SDK. From the repository root:
+
+```sh
+cd firmware
+cmake --preset HostTest
+cmake --build build/HostTest
+ctest --test-dir build/HostTest --output-on-failure
+```
+
+### Firmware on-target tests
+
+These tests run on a connected Pico W and require the Pico SDK and Arm toolchain, CMake, Ninja, SEGGER J-Link software with J-Run on `PATH`, and an SHT31 sensor connected to I2C0 (GP16 SDA, GP17 SCL). Set `PICO_SDK_PATH`, connect the Pico and J-Link over USB, then run from `firmware/`:
+
+```sh
+cmake --preset Test
+cmake --build --preset app-test
+ctest --test-dir build/Test --output-on-failure --verbose
+```
+
+The `Led`, `Sensor`, and `DNS` Unity groups run on the board through J-Run/RTT. For a remote J-Link, set `PICO_SEGGER_IP` to the J-Link Remote Server address before configuring. See [`firmware/src/tests/README.md`](firmware/src/tests/README.md) for details.
+
+Web tests and the CI agent are documented in the [web testing guide](web/web-tests.md).
+
+## CI/CD & Releases
+
+GitLab CI runs on branch pushes, tags, and manual pipeline starts. The `smart-test-agent` selects relevant test suites on branch pushes, while the `web-test` job remains a deterministic web test gate; web and firmware pipeline jobs are also controlled by changed paths. See the [CI/CD guide](cicd/README.md) for job rules and runner requirements.
+
+To publish a release, update `CHANGELOG.md`, merge the changes to `main`, then create and push a semantic version tag:
+
+```sh
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+A tag matching `vX.Y.Z` triggers the release jobs: the firmware UF2 is uploaded to the GitLab Package Registry and attached to a GitLab Release, the Doxygen documentation is published to GitLab Pages, and the tested web image is published with the matching version tag in the Container Registry.
+
+## Documentation Links
+
+- [Design specification](design/design_specification.md) and [design documents](design/)
+- [CI/CD pipeline and release guide](cicd/README.md)
+- [Web testing guide](web/web-tests.md)
+- [Branching and commit strategy](ci-strategy.md)
+- [Firmware build and test details](firmware/README.md)
+- [Broker setup](broker/README.md)
+- [Web application setup](web/README.md)
+
 ## Deadlines
 
 **Our final submission: 5 December 2026**, with an email to both professors. Everything is on `main` by **2 December 2026**; final check and tag on 3–4 December. (Official deadline, early option: 16 December 2026, 23:59; we hand in earlier.) Dates are also set on the GitLab milestones and issues.
