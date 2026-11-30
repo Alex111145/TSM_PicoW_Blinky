@@ -23,6 +23,8 @@ Terminology as in the course slides: **styles** describe the overall organisatio
 
 Note on publish-subscribe: we only use it on the path sensor → backend, not in the whole architecture. Following the course slides we classify it as an architecture style for messaging.
 
+Styles **not used**: microservices and SOA (one backend service is enough; the MCP server is only a subprocess of it), event-driven architecture beyond the MQTT publish-subscribe above, and MVC (see 2.2).
+
 ### 2.2 Architectural patterns
 
 | Pattern | Where | Why |
@@ -38,7 +40,7 @@ We do **not** use MVC: the page is a single HTML file that calls the JSON API; t
 | **Observer** | backend MQTT client: `on_connect`, `on_message`, `on_disconnect` callbacks registered on the paho client (`mqtt_client.py`) | in-process notification when a message arrives. Not the same as publish-subscribe: subject and observer talk directly, there is no broker |
 | **Adapter** | `McpTools` (`mcp_client.py`): converts the MCP tool list (`inputSchema`) to the OpenAI `tools=[...]` format and MCP results to text | the LLM API and MCP use different formats; the orchestrator only sees one interface (`definitions()`, `call()`) |
 | **Strategy** (passed in by dependency injection) | `Recommender(settings, tools, ask)`: the LLM call (`ask`) and the tools are passed in | the same orchestrator works with the school LLM, Ollama, or test doubles (fake LLM, fake tools) without changing the code |
-| **Factory** | `create_app(store, settings, connect, recommender)` | builds the FastAPI app with real or fake parts (tests use `connect=False`, no broker, no MCP, no file) |
+| **Factory** (simple factory function, not the GoF Factory Method) | `create_app(store, settings, connect, recommender)` | builds the FastAPI app with real or fake parts (tests use `connect=False`, no broker, no MCP, no file) |
 
 **Composition over inheritance.** No class inherits from another one of ours: `Recommender` *has* tools and an `ask` function, the app *has* a store and a recommender. Swapping a part means passing another object with the same methods (an interface by convention).
 
@@ -61,8 +63,9 @@ flowchart TB
     sys -- "asks for a recommendation,<br/>gets tool calls / text [HTTPS]" --> llm
     dev -- "pushes code, manages issues" --> gitlab
     gitlab -- "builds and releases the firmware,<br/>runs the tests on the board" --> sys
-    gitlab --> agent["CI job: MCP test-selection agent<br/>changed paths → selected test suites,<br/>reads lessons of past runs"]
-    agent --> llm
+    agent["<b>MCP test-selection agent</b><br/>[Software System, CI job in GitLab]<br/>changed paths → selected test suites,<br/>reads lessons of past runs"]
+    gitlab -- "runs as a CI job" --> agent
+    agent -- "asks which suites to run [HTTPS]" --> llm
 ```
 
 ## 4. C4 level 2: Containers
@@ -89,7 +92,7 @@ flowchart TB
     backend -- "writes every 10 s" --> store
     mcp -- "reads max. 100" --> store
     backend -- "chat + tools<br/>[HTTPS]" --> llm
-    llm -- "tool calls, final text<br/>[HTTPS response]" --> backend
+    llm -- "response (tool calls / advice)<br/>[HTTPS response]" --> backend
 ```
 
 | Container | Responsibility | Does **not** |
@@ -276,21 +279,21 @@ Sensor path, for completeness: the firmware sensor task reads the SHT31 every 1 
 ```mermaid
 flowchart LR
     subgraph lan["Local network (WiFi)"]
-        pico["<b>Pico W</b> + SHT31 + J-Link<br/>firmware .uf2"]
-        browser["<b>Browser</b><br/>any device in the LAN"]
+        pico["<b>Pico W</b> + SHT31 + J-Link<br/>firmware .uf2<br/><i>C, FreeRTOS, McuLib,<br/>Pico SDK 2.1.1, lwIP MQTT</i>"]
+        browser["<b>Browser</b><br/>any device in the LAN<br/><i>HTML + JavaScript + Chart.js 4</i>"]
         subgraph host["Laptop: Docker Engine"]
             subgraph compose["Docker Compose project (docker-compose.yml), default network"]
-                mosq["<b>service mosquitto</b><br/>image eclipse-mosquitto:2<br/>port 1883 published (for the Pico)<br/>healthcheck: TCP 1883 open<br/>restart: unless-stopped"]
+                mosq["<b>service mosquitto</b><br/>image eclipse-mosquitto:2.0.20<br/>port 1883 published (for the Pico)<br/>healthcheck: TCP 1883 open<br/>restart: unless-stopped"]
                 subgraph webc["<b>service web</b>: image built from web/Dockerfile<br/>port 8080 published, healthcheck: GET /api/history<br/>restart: unless-stopped"]
-                    api["<b>backend</b><br/>Python 3, FastAPI, uvicorn"]
-                    mcps["<b>MCP server</b><br/>subprocess, stdio, no port"]
+                    api["<b>backend</b><br/><i>Python 3.12, FastAPI + uvicorn,<br/>paho-mqtt 2</i>"]
+                    mcps["<b>MCP server</b><br/>subprocess, stdio, no port<br/><i>MCP Python SDK (FastMCP)</i>"]
                 end
                 vol[("volume <b>web-data</b><br/>/data/history.json")]
             end
             env["env_file .env<br/>LLM_API_KEY, MQTT credentials<br/>(not in the image, not in git)"]
         end
     end
-    llm["<b>School LLM</b><br/>LiteLLM, HTTPS"]
+    llm["<b>School LLM</b><br/><i>school LiteLLM,<br/>OpenAI-compatible HTTPS API</i>"]
 
     pico -- "MQTT 1883" --> mosq
     mosq -- "pico/sensor/# [MQTT,<br/>host name mosquitto]" --> api
@@ -308,7 +311,7 @@ The backend is deployed as **two Docker services** of one Compose project, not a
 
 | Service / object | Image | Ports | Health and start order | Data |
 |---|---|---|---|---|
-| `mosquitto` | `eclipse-mosquitto:2`, config `broker/docker/mosquitto.conf` mounted read-only | 1883 | healthcheck `nc -z 127.0.0.1 1883` every 5 s | password file created at start from `MQTT_USER` / `MQTT_PASS` |
+| `mosquitto` | `eclipse-mosquitto:2.0.20`, config `broker/docker/mosquitto.conf` mounted read-only | 1883 | healthcheck `nc -z 127.0.0.1 1883` every 5 s | password file created at start from `MQTT_USER` / `MQTT_PASS` |
 | `web` | built from `web/Dockerfile` (non-root user `app`); in CI also pushed to the GitLab Container Registry as `<registry>/web` (MR !39) | 8080 | starts only when `mosquitto` is healthy (`depends_on: condition: service_healthy`); healthcheck `GET /api/history` every 10 s | `history.json` in volume `web-data` |
 | `web-data` | named volume | | | survives `docker compose down` and rebuilds |
 
@@ -327,7 +330,9 @@ flowchart LR
     gl --> build["<b>build</b> (Docker-in-Docker)<br/>Ubuntu 24.04, arm-none-eabi-gcc,<br/>Pico SDK 2.1.1, CMake/Ninja, Doxygen<br/>→ .uf2 + docs"]
     gl --> webimg["<b>web-image</b> (Docker-in-Docker)<br/>builds web/Dockerfile,<br/>pushes web:&lt;sha&gt;"]
     gl --> ontarget["<b>test-on-target</b><br/>self-hosted runner pico-board,<br/>laptop with Pico W + J-Link,<br/>runs only if PICO_RUNNER=1<br/>CTest + JRun, Unity tests"]
+    gl --> fwhost["<b>firmware-host-test</b><br/>Ubuntu 24.04, CMake preset HostTest,<br/>CTest + Unity, JUnit report"]
     gl --> webtest["<b>web-test</b><br/>pytest + Playwright, JUnit report"]
+    gl --> webfront["<b>web-frontend-test</b><br/>Cypress (cypress/included image),<br/>JUnit report + screenshots"]
     gl --> compose["<b>compose-test</b> (Docker-in-Docker)<br/>docker compose up --wait,<br/>API + MQTT auth checks"]
     reg[("<b>GitLab Container Registry</b><br/>&lt;registry&gt;/web")]
     webimg --> reg
@@ -365,21 +370,31 @@ The web image is built once per commit, tested as a running service (`web-servic
 |---|---|---|
 | Logical | which parts and classes, how they relate | C4 levels 2 and 3 (sections 4, 5), one code diagram (5.3), patterns (section 2), MCP roles diagram (`docs/mcp/`) |
 | Process | what happens at runtime | sequence diagram «Get recommendation» + sensor path (section 6) |
-| Development | how the code is organised | monorepo, see the code structure below; layers in section 2.1 |
+| Development | how the code is organised | covered by section 8.1: folder table + folder diagram below, and the layers of section 2.1 |
 | Physical | where things run, which ports, Docker or not | deployment diagram with the Docker services, CI/CD diagram and tech stack (section 7) |
 | Scenarios (+1) | what the users do | [LLM-use-cases.md](LLM-use-cases.md) (UC1, UC2) and the user stories on the GitLab board |
 
 ### 8.1 Code structure (development view)
 
-Each folder maps to one element of the diagrams, so a reader can go from a box to the code.
+Each folder maps to one element of the diagrams, so a reader can go from a box to the code. Main dependencies between the folders:
+
+```mermaid
+flowchart LR
+    ci[".gitlab-ci.yml, cicd/"] -- "builds, tests" --> fw["firmware/"]
+    ci -- "builds, tests" --> app["web/app/"]
+    ci -- "runs" --> tools["tools/<br/>(test-selection agent)"]
+    app -- "starts as subprocess" --> mcp["web/mcp_server/"]
+    app -- "serves" --> idx["web/index.html"]
+    fw -. "MQTT topics + JSON<br/>(runtime only)" .-> app
+```
 
 | Folder / file | Contents | Runs as (section 7) | Tests and CI job |
 |---|---|---|---|
-| `firmware/` | firmware of the board: FreeRTOS tasks, McuLib, on-target tests | `.uf2` on the Pico W | `build`, `test-on-target` |
+| `firmware/` | firmware of the board: FreeRTOS tasks, McuLib, on-target tests | `.uf2` on the Pico W | `build`, `firmware-host-test`, `test-on-target` |
 | `firmware-min/` | minimal prototype; conversion, CRC and payload helpers | not deployed | host tests (Unity + CTest) |
 | `web/app/` | backend: `main.py` (API, factory), `mqtt_client.py`, `store.py`, `llm.py` (Recommender, tool loop), `mcp_client.py` (Adapter), `config.py` | service `web` | `web-test`, `web-service-test` |
 | `web/mcp_server/` | MCP server with the tools `get_latest_readings`, `assess_climate` | subprocess inside service `web` | `web-test` (integration) |
-| `web/index.html` | dashboard page | served by `web`, runs in the browser | `web-test` (Playwright) |
+| `web/index.html` | dashboard page | served by `web`, runs in the browser | `web-test` (Playwright), `web-frontend-test` (Cypress) |
 | `web/tests/` | unit, integration and end-to-end tests with fakes | CI only | `web-test` |
 | `web/Dockerfile` | image of the service `web` | image in the Container Registry | `web-image`, `web-image-publish` |
 | `broker/docker/` | Mosquitto configuration for Compose | service `mosquitto` | `compose-test` |
