@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="PICO-ninja.exe"
+	tests="3"
+	failures="0"
+	disabled="0"
+	skipped="0"
+	hostname="AlessioPc"
+	time="6"
+	timestamp="2026-11-26T13:41:19"
+	>
+	<testcase name="Led" classname="Led" time="2.43969" status="run">
+		<properties/>
+		<system-out>SEGGER J-Run V9.80 Command Line Version
+Open application...OK
+Connecting to J-Link...OK
+Connected to J-Link EDU Mini V1 compiled Sep 16 2026 13:52:30 (S/N 801000349).
+JLinkARM.dll V9.80 (DLL compiled Sep 23 2026 13:20:16)
+Set target device to RP2040_M0_0...OK
+Select SWD interface...OK
+Set interface speed to 4000 kHz...OK
+Reset target...OK
+Downloading file F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/build/Test/TSM_PicoW_Sensor.elf...OK
+Set RTT control block at 0x2000311C...OK
+Start RTT...OK
+Determine application addresses (SP &lt;noinit&gt;, PC &lt;noinit&gt;)...OK
+Start target application... OK
+Reading output from target until exit command.
+==============================================
+Target halted on semihosting breakpoint 0x10017EC0.
+Operation: SH_SYS_OPEN, R0: 1, R1: 537141172
+Target wants to open file :tt (3 chars) with opening mode 0
+Opened pseudo file :tt successfully.
+Target halted on semihosting breakpoint 0x10017EC0.
+Operation: SH_...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="Sensor" classname="Sensor" time="1.85782" status="run">
+		<properties/>
+		<system-out>SEGGER J-Run V9.80 Command Line Version
+Open application...OK
+Connecting to J-Link...OK
+Connected to J-Link EDU Mini V1 compiled Sep 16 2026 13:52:30 (S/N 801000349).
+JLinkARM.dll V9.80 (DLL compiled Sep 23 2026 13:20:16)
+Set target device to RP2040_M0_0...OK
+Select SWD interface...OK
+Set interface speed to 4000 kHz...OK
+Reset target...OK
+Downloading file F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/build/Test/TSM_PicoW_Sensor.elf...OK
+Set RTT control block at 0x2000311C...OK
+Start RTT...OK
+Determine application addresses (SP &lt;noinit&gt;, PC &lt;noinit&gt;)...OK
+Start target application... OK
+Reading output from target until exit command.
+==============================================
+Target halted on semihosting breakpoint 0x10017EC0.
+Operation: SH_SYS_OPEN, R0: 1, R1: 537141172
+Target wants to open file :tt (3 chars) with opening mode 0
+Opened pseudo file :tt successfully.
+Target halted on semihosting breakpoint 0x10017EC0.
+Operation: SH_...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="DNS" classname="DNS" time="1.79694" status="run">
+		<properties/>
+		<system-out>SEGGER J-Run V9.80 Command Line Version
+Open application...OK
+Connecting to J-Link...OK
+Connected to J-Link EDU Mini V1 compiled Sep 16 2026 13:52:30 (S/N 801000349).
+JLinkARM.dll V9.80 (DLL compiled Sep 23 2026 13:20:16)
+Set target device to RP2040_M0_0...OK
+Select SWD interface...OK
+Set interface speed to 4000 kHz...OK
+Reset target...OK
+Downloading file F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/build/Test/TSM_PicoW_Sensor.elf...OK
+Set RTT control block at 0x2000311C...OK
+Start RTT...OK
+Determine application addresses (SP &lt;noinit&gt;, PC &lt;noinit&gt;)...OK
+Start target application... OK
+Reading output from target until exit command.
+==============================================
+Target halted on semihosting breakpoint 0x10017EC0.
+Operation: SH_SYS_OPEN, R0: 1, R1: 537141172
+Target wants to open file :tt (3 chars) with opening mode 0
+Opened pseudo file :tt successfully.
+Target halted on semihosting breakpoint 0x10017EC0.
+Operation: SH_...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+</testsuite>

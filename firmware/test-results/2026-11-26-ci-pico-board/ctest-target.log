@@ -1,0 +1,152 @@
+# On-target tests (Led, Sensor, DNS) on the Pico W
+# GitLab job 1048536, pipeline 302396, commit 37bfaa91 on main, 26 Nov 2026
+# runner: pico-board (Windows PC with the Pico W kit, J-Link)
+# extract of the job log: only the ctest part (build output and runner lines removed)
+
+ctest --test-dir build/Test --output-on-failure --verbose --output-junit junit-target.xml
+UpdateCTestConfiguration  from :F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/build/Test/DartConfiguration.tcl
+Parse Config file:F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/build/Test/DartConfiguration.tcl
+Test project F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/build/Test
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 1
+    Start 1: Led
+
+1: Test command: "C:\Program Files\SEGGER\JLink_V980\JRun.exe" "--verbose" "--device" "RP2040_M0_0" "--rtt" "-if" "SWD" "--pc" "off" "--sp" "off" "--args" "led" "F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/build/Test/TSM_PicoW_Sensor.elf"
+1: Working Directory: F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/build/Test/srcLib/tests
+1: Test timeout computed to be: 15
+1: SEGGER J-Run V9.80 Command Line Version
+1: Open application...OK
+1: Connecting to J-Link...OK
+1: Connected to J-Link EDU Mini V1 compiled Sep 16 2026 13:52:30 (S/N 801000349).
+1: JLinkARM.dll V9.80 (DLL compiled Sep 23 2026 13:20:16)
+1: Set target device to RP2040_M0_0...OK
+1: Select SWD interface...OK
+1: Set interface speed to 4000 kHz...OK
+1: Reset target...OK
+1: Downloading file F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/build/Test/TSM_PicoW_Sensor.elf...OK
+1: Set RTT control block at 0x2000311C...OK
+1: Start RTT...OK
+1: Determine application addresses (SP <noinit>, PC <noinit>)...OK
+1: Start target application... OK
+1: Reading output from target until exit command.
+1: ==============================================
+1: Target halted on semihosting breakpoint 0x10017EC0.
+1: Operation: SH_SYS_OPEN, R0: 1, R1: 537141172
+1: Target wants to open file :tt (3 chars) with opening mode 0
+1: Opened pseudo file :tt successfully.
+1: Target halted on semihosting breakpoint 0x10017EC0.
+1: Operation: SH_SYS_OPEN, R0: 1, R1: 537141172
+1: Target wants to open file :tt (3 chars) with opening mode 4
+1: Opened pseudo file :tt successfully.
+1: Target halted on semihosting breakpoint 0x10017EC0.
+1: Operation: SH_SYS_OPEN, R0: 1, R1: 537141172
+1: Target wants to open file :tt (3 chars) with opening mode 8
+1: Opened pseudo file :tt successfully.
+1: *ARGS*led
+1: F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/src/tests/tests.c:36:TestLeds_OnOff:PASS
+1: F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/src/tests/tests.c:37:TestLeds_Toggle:PASS
+1: 
+1: -----------------------
+1: 2 Tests 0 Failures 0 Ignored 
+1: OK
+1: *STOP*0
+1: ==============================================
+1: Target RTT wildcard exit value 0.
+1/3 Test #1: Led ..............................   Passed    2.44 sec
+test 2
+    Start 2: Sensor
+
+2: Test command: "C:\Program Files\SEGGER\JLink_V980\JRun.exe" "--verbose" "--device" "RP2040_M0_0" "--rtt" "-if" "SWD" "--pc" "off" "--sp" "off" "--args" "sensor" "F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/build/Test/TSM_PicoW_Sensor.elf"
+2: Working Directory: F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/build/Test/srcLib/tests
+2: Test timeout computed to be: 15
+2: SEGGER J-Run V9.80 Command Line Version
+2: Open application...OK
+2: Connecting to J-Link...OK
+2: Connected to J-Link EDU Mini V1 compiled Sep 16 2026 13:52:30 (S/N 801000349).
+2: JLinkARM.dll V9.80 (DLL compiled Sep 23 2026 13:20:16)
+2: Set target device to RP2040_M0_0...OK
+2: Select SWD interface...OK
+2: Set interface speed to 4000 kHz...OK
+2: Reset target...OK
+2: Downloading file F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/build/Test/TSM_PicoW_Sensor.elf...OK
+2: Set RTT control block at 0x2000311C...OK
+2: Start RTT...OK
+2: Determine application addresses (SP <noinit>, PC <noinit>)...OK
+2: Start target application... OK
+2: Reading output from target until exit command.
+2: ==============================================
+2: Target halted on semihosting breakpoint 0x10017EC0.
+2: Operation: SH_SYS_OPEN, R0: 1, R1: 537141172
+2: Target wants to open file :tt (3 chars) with opening mode 0
+2: Opened pseudo file :tt successfully.
+2: Target halted on semihosting breakpoint 0x10017EC0.
+2: Operation: SH_SYS_OPEN, R0: 1, R1: 537141172
+2: Target wants to open file :tt (3 chars) with opening mode 4
+2: Opened pseudo file :tt successfully.
+2: Target halted on semihosting breakpoint 0x10017EC0.
+2: Operation: SH_SYS_OPEN, R0: 1, R1: 537141172
+2: Target wants to open file :tt (3 chars) with opening mode 8
+2: Opened pseudo file :tt successfully.
+2: *ARGS*sensor
+2: F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/src/tests/tests.c:39:TestSensor_ReadTempHum:PASS
+2: 
+2: -----------------------
+2: 1 Tests 0 Failures 0 Ignored 
+2: OK
+2: *STOP*0
+2: ==============================================
+2: Target RTT wildcard exit value 0.
+2/3 Test #2: Sensor ...........................   Passed    1.86 sec
+test 3
+    Start 3: DNS
+
+3: Test command: "C:\Program Files\SEGGER\JLink_V980\JRun.exe" "--verbose" "--device" "RP2040_M0_0" "--rtt" "-if" "SWD" "--pc" "off" "--sp" "off" "--args" "dns" "F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/build/Test/TSM_PicoW_Sensor.elf"
+3: Working Directory: F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/build/Test/srcLib/tests
+3: Test timeout computed to be: 15
+3: SEGGER J-Run V9.80 Command Line Version
+3: Open application...OK
+3: Connecting to J-Link...OK
+3: Connected to J-Link EDU Mini V1 compiled Sep 16 2026 13:52:30 (S/N 801000349).
+3: JLinkARM.dll V9.80 (DLL compiled Sep 23 2026 13:20:16)
+3: Set target device to RP2040_M0_0...OK
+3: Select SWD interface...OK
+3: Set interface speed to 4000 kHz...OK
+3: Reset target...OK
+3: Downloading file F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/build/Test/TSM_PicoW_Sensor.elf...OK
+3: Set RTT control block at 0x2000311C...OK
+3: Start RTT...OK
+3: Determine application addresses (SP <noinit>, PC <noinit>)...OK
+3: Start target application... OK
+3: Reading output from target until exit command.
+3: ==============================================
+3: Target halted on semihosting breakpoint 0x10017EC0.
+3: Operation: SH_SYS_OPEN, R0: 1, R1: 537141172
+3: Target wants to open file :tt (3 chars) with opening mode 0
+3: Opened pseudo file :tt successfully.
+3: Target halted on semihosting breakpoint 0x10017EC0.
+3: Operation: SH_SYS_OPEN, R0: 1, R1: 537141172
+3: Target wants to open file :tt (3 chars) with opening mode 4
+3: Opened pseudo file :tt successfully.
+3: Target halted on semihosting breakpoint 0x10017EC0.
+3: Operation: SH_SYS_OPEN, R0: 1, R1: 537141172
+3: Target wants to open file :tt (3 chars) with opening mode 8
+3: Opened pseudo file :tt successfully.
+3: *ARGS*dns
+3: F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/src/tests/tests.c:41:TestDnsResolver_Test:PASS
+3: 
+3: -----------------------
+3: 1 Tests 0 Failures 0 Ignored 
+3: OK
+3: *STOP*0
+3: ==============================================
+3: Target RTT wildcard exit value 0.
+3/3 Test #3: DNS ..............................   Passed    1.80 sec
+
+100% tests passed out of 3
+
+Total Test time (real) =   6.11 sec
