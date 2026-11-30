@@ -23,6 +23,8 @@ Terminology as in the course slides: **styles** describe the overall organisatio
 
 Note on publish-subscribe: we only use it on the path sensor → backend, not in the whole architecture. Following the course slides we classify it as an architecture style for messaging.
 
+Styles **not used**: microservices and SOA (one backend service is enough; the MCP server is only a subprocess of it), and event-driven architecture beyond the MQTT publish-subscribe above. MVC is an architectural pattern, not a style; we do not use it either (see 2.2).
+
 ### 2.2 Architectural patterns
 
 | Pattern | Where | Why |
@@ -37,8 +39,8 @@ We do **not** use MVC: the page is a single HTML file that calls the JSON API; t
 |---|---|---|
 | **Observer** | backend MQTT client: `on_connect`, `on_message`, `on_disconnect` callbacks registered on the paho client (`mqtt_client.py`) | in-process notification when a message arrives. Not the same as publish-subscribe: subject and observer talk directly, there is no broker |
 | **Adapter** | `McpTools` (`mcp_client.py`): converts the MCP tool list (`inputSchema`) to the OpenAI `tools=[...]` format and MCP results to text | the LLM API and MCP use different formats; the orchestrator only sees one interface (`definitions()`, `call()`) |
-| **Strategy** (passed in by dependency injection) | `Recommender(settings, tools, ask)`: the LLM call (`ask`) and the tools are passed in | the same orchestrator works with the school LLM, Ollama, or test doubles (fake LLM, fake tools) without changing the code |
-| **Factory** | `create_app(store, settings, connect, recommender)` | builds the FastAPI app with real or fake parts (tests use `connect=False`, no broker, no MCP, no file) |
+| **Strategy** (passed in by dependency injection) | `Recommender(settings, tools, ask)`: the LLM call (`ask`) and the tools are passed in | the same orchestrator works with the school LLM, Ollama, or test doubles (stub LLM, fake tools) without changing the code |
+| **Factory** (simple factory function, not the GoF Factory Method) | `create_app(store, settings, connect, recommender)` | builds the FastAPI app with real or fake parts (tests use `connect=False`, no broker, no MCP, no file) |
 
 **Composition over inheritance.** No class inherits from another one of ours: `Recommender` *has* tools and an `ask` function, the app *has* a store and a recommender. Swapping a part means passing another object with the same methods (an interface by convention).
 
@@ -61,8 +63,9 @@ flowchart TB
     sys -- "asks for a recommendation,<br/>gets tool calls / text [HTTPS]" --> llm
     dev -- "pushes code, manages issues" --> gitlab
     gitlab -- "builds and releases the firmware,<br/>runs the tests on the board" --> sys
-    gitlab --> agent["CI job: MCP test-selection agent<br/>changed paths → selected test suites,<br/>reads lessons of past runs"]
-    agent --> llm
+    agent["<b>MCP test-selection agent</b><br/>[Software System, CI job in GitLab]<br/>changed paths → selected test suites,<br/>reads lessons of past runs"]
+    gitlab -- "runs as a CI job" --> agent
+    agent -- "asks which suites to run [HTTPS]" --> llm
 ```
 
 ## 4. C4 level 2: Containers
@@ -89,7 +92,7 @@ flowchart TB
     backend -- "writes every 10 s" --> store
     mcp -- "reads max. 100" --> store
     backend -- "chat + tools<br/>[HTTPS]" --> llm
-    llm -- "tool calls, final text<br/>[HTTPS response]" --> backend
+    llm -- "response (tool calls / advice)<br/>[HTTPS response]" --> backend
 ```
 
 | Container | Responsibility | Does **not** |
@@ -144,12 +147,12 @@ flowchart TB
 
 | Component | Responsibility | Tests today |
 |---|---|---|
-| HTTP API | routes, JSON responses, serves the page; built by the factory `create_app` with real or fake parts | end-to-end, `test_e2e_recommendation.py` (Playwright, `connect=False`: no broker, no MCP, no file) |
-| MQTT subscriber | observer callbacks of paho, parses the payload, hands the values to the Store | none yet (#18) |
-| Store | pairs temperature and humidity into one reading, bounded buffers (invariant: max 100 readings), aggregation every 10 min, persistence | none yet (#18) |
-| Recommender | orchestrator: runs the tool loop (max 5 LLM calls), caches the answer, always returns a text (`llm`, `rules`, `none`) | unit, `test_unit_tool_loop.py` (fake LLM, fake tools) |
+| HTTP API | routes, JSON responses, serves the page; built by the factory `create_app` with real or fake parts | integration frontend ↔ backend, `test_e2e_recommendation.py` (Playwright, `connect=False`: no broker, no MCP, no file) |
+| MQTT subscriber | observer callbacks of paho, parses the payload, hands the values to the Store | unit, `test_unit_payload.py` (`parse_payload`); integration, `test_integration_data_path.py` (spy MQTT client → Store → HTTP API) |
+| Store | pairs temperature and humidity into one reading, bounded buffers (invariant: max 100 readings), aggregation every 10 min, persistence | unit, `test_unit_store.py` (pairing, max 100, aggregation); integration, `test_integration_data_path.py` (restart, 48 h limit, broken file) |
+| Recommender | orchestrator: runs the tool loop (max 5 LLM calls), caches the answer, always returns a text (`llm`, `rules`, `none`) | unit, `test_unit_tool_loop.py` (stub LLM, fake tools) |
 | MCP client | starts the MCP server, converts schemas and results (Adapter) | integration, `test_integration_mcp.py` (real MCP server) |
-| Settings | reads the configuration once; no secret in the code or the image | none yet |
+| Settings | reads the configuration once; no secret in the code or the image | unit, `test_unit_settings.py` (defaults, precedence of environment and files, types) |
 
 ### 5.2 Firmware
 
@@ -276,21 +279,22 @@ Sensor path, for completeness: the firmware sensor task reads the SHT31 every 1 
 ```mermaid
 flowchart LR
     subgraph lan["Local network (WiFi)"]
-        pico["<b>Pico W</b> + SHT31 + J-Link<br/>firmware .uf2"]
-        browser["<b>Browser</b><br/>any device in the LAN"]
+        pico["<b>Pico W</b> + SHT31 + J-Link<br/>firmware .uf2<br/><i>C, FreeRTOS, McuLib,<br/>Pico SDK, lwIP MQTT</i>"]
+        browser["<b>Browser</b><br/>any device in the LAN<br/><i>HTML + JavaScript + Chart.js 4</i>"]
         subgraph host["Laptop: Docker Engine"]
             subgraph compose["Docker Compose project (docker-compose.yml), default network"]
-                mosq["<b>service mosquitto</b><br/>image eclipse-mosquitto:2<br/>port 1883 published (for the Pico)<br/>healthcheck: TCP 1883 open<br/>restart: unless-stopped"]
-                subgraph webc["<b>service web</b>: image built from web/Dockerfile<br/>port 8080 published, healthcheck: GET /api/history<br/>restart: unless-stopped"]
-                    api["<b>backend</b><br/>Python 3, FastAPI, uvicorn"]
-                    mcps["<b>MCP server</b><br/>subprocess, stdio, no port"]
+                mosq["<b>service mosquitto</b><br/>image eclipse-mosquitto:2.0.20<br/>port 1883 published (for the Pico)<br/>healthcheck: TCP 1883 open<br/>restart: unless-stopped"]
+                subgraph webc["<b>service web</b>"]
+                    webinfo["image built from web/Dockerfile<br/>port 8080 published<br/>healthcheck: GET /api/history<br/>restart: unless-stopped"]
+                    api["<b>backend</b><br/><i>Python 3.12, FastAPI + uvicorn,<br/>paho-mqtt 2</i>"]
+                    mcps["<b>MCP server</b><br/>subprocess, stdio, no port<br/><i>MCP Python SDK (FastMCP)</i>"]
                 end
                 vol[("volume <b>web-data</b><br/>/data/history.json")]
             end
             env["env_file .env<br/>LLM_API_KEY, MQTT credentials<br/>(not in the image, not in git)"]
         end
     end
-    llm["<b>School LLM</b><br/>LiteLLM, HTTPS"]
+    llm["<b>School LLM</b><br/><i>school LiteLLM,<br/>OpenAI-compatible HTTPS API</i>"]
 
     pico -- "MQTT 1883" --> mosq
     mosq -- "pico/sensor/# [MQTT,<br/>host name mosquitto]" --> api
@@ -308,7 +312,7 @@ The backend is deployed as **two Docker services** of one Compose project, not a
 
 | Service / object | Image | Ports | Health and start order | Data |
 |---|---|---|---|---|
-| `mosquitto` | `eclipse-mosquitto:2`, config `broker/docker/mosquitto.conf` mounted read-only | 1883 | healthcheck `nc -z 127.0.0.1 1883` every 5 s | password file created at start from `MQTT_USER` / `MQTT_PASS` |
+| `mosquitto` | `eclipse-mosquitto:2.0.20`, config `broker/docker/mosquitto.conf` mounted read-only | 1883 | healthcheck `nc -z 127.0.0.1 1883` every 5 s | password file created at start from `MQTT_USER` / `MQTT_PASS` |
 | `web` | built from `web/Dockerfile` (non-root user `app`); in CI also pushed to the GitLab Container Registry as `<registry>/web` (MR !39) | 8080 | starts only when `mosquitto` is healthy (`depends_on: condition: service_healthy`); healthcheck `GET /api/history` every 10 s | `history.json` in volume `web-data` |
 | `web-data` | named volume | | | survives `docker compose down` and rebuilds |
 
@@ -318,7 +322,7 @@ The backend is deployed as **two Docker services** of one Compose project, not a
 - Broker credentials and the LLM key come from environment variables, never from the image or the repository.
 - If the school LLM is down, the app keeps working with the rule-based recommendation; Ollama can replace it offline.
 
-CI/CD infrastructure (stages `lint → build → test → publish → deploy`, as in MR !39; every job runs only when its part of the repository changed, compared with `main`):
+CI/CD infrastructure (stages `lint → build → test → publish → deploy`, as in MR !39; `web-test` and `web-frontend-test` run on every commit (course requirement); `commit-lint` runs on every branch push except `main`; the other jobs (build, firmware tests, web image, web service test, compose test) run only when their part of the repository changed, compared with `main` on branches; `web-image-publish` runs on `main` when `web/` or the CI file changed and on release tags; `deploy` and `pages` only on release tags):
 
 ```mermaid
 flowchart LR
@@ -327,13 +331,17 @@ flowchart LR
     gl --> build["<b>build</b> (Docker-in-Docker)<br/>Ubuntu 24.04, arm-none-eabi-gcc,<br/>Pico SDK 2.1.1, CMake/Ninja, Doxygen<br/>→ .uf2 + docs"]
     gl --> webimg["<b>web-image</b> (Docker-in-Docker)<br/>builds web/Dockerfile,<br/>pushes web:&lt;sha&gt;"]
     gl --> ontarget["<b>test-on-target</b><br/>self-hosted runner pico-board,<br/>laptop with Pico W + J-Link,<br/>runs only if PICO_RUNNER=1<br/>CTest + JRun, Unity tests"]
+    gl --> fwhost["<b>firmware-host-test</b><br/>Ubuntu 24.04, CMake preset HostTest,<br/>CTest + Unity, JUnit report"]
     gl --> webtest["<b>web-test</b><br/>pytest + Playwright, JUnit report"]
+    gl --> webfront["<b>web-frontend-test</b><br/>Cypress (cypress/included image),<br/>JUnit report + screenshots"]
     gl --> compose["<b>compose-test</b> (Docker-in-Docker)<br/>docker compose up --wait,<br/>API + MQTT auth checks"]
     reg[("<b>GitLab Container Registry</b><br/>&lt;registry&gt;/web")]
     webimg --> reg
     reg -- "image as CI service" --> websvc["<b>web-service-test</b><br/>curl /api/history<br/>on the pushed image"]
     websvc --> publish["<b>web-image-publish</b> (main, tags)<br/>tags the tested image<br/>latest / vX.Y.Z"]
     webtest --> publish
+    webfront --> publish
+    webimg -- "image name" --> publish
     publish --> reg
     gl --> agent["<b>smart-test-agent</b> (#42)<br/>MCP tools + path guardrails,<br/>selects host-side test suites,<br/>reads lessons of past runs"]
     agent --> llm["<b>School LLM</b><br/>test-suite selection"]
@@ -355,7 +363,7 @@ The web image is built once per commit, tested as a running service (`web-servic
 | Backend | Python 3, FastAPI, uvicorn, paho-mqtt 2, MCP Python SDK (FastMCP), JSON file store |
 | Frontend | HTML + JavaScript, Chart.js 4 |
 | LLM | school LiteLLM (`qwen3.8:27b`), OpenAI-compatible chat completions with tools; Ollama `qwen3.5:9b` offline |
-| Web tests | pytest, Playwright (headless Chromium), fakes for LLM and MCP tools |
+| Web tests | pytest, Playwright (headless Chromium), a stub for the LLM and fake MCP tools |
 | CI test selection | Python MCP server/client, school LLM, fixed allowlisted suite runner, path-based guardrails and all-suite fallback; memory of past runs in the GitLab Package Registry, uploads serialized with a `resource_group` |
 | Containers / CI | Docker (firmware build image, web image), Docker Compose with two services `mosquitto` + `web` (#40), GitLab CI (Docker-in-Docker runner; self-hosted runner `pico-board` for the on-target tests), GitLab Container Registry (web image, MR !39), Package Registry (`.uf2`), GitLab Pages |
 
@@ -365,22 +373,33 @@ The web image is built once per commit, tested as a running service (`web-servic
 |---|---|---|
 | Logical | which parts and classes, how they relate | C4 levels 2 and 3 (sections 4, 5), one code diagram (5.3), patterns (section 2), MCP roles diagram (`docs/mcp/`) |
 | Process | what happens at runtime | sequence diagram «Get recommendation» + sensor path (section 6) |
-| Development | how the code is organised | monorepo, see the code structure below; layers in section 2.1 |
+| Development | how the code is organised | covered by section 8.1: folder table + folder diagram below, and the layers of section 2.1 |
 | Physical | where things run, which ports, Docker or not | deployment diagram with the Docker services, CI/CD diagram and tech stack (section 7) |
 | Scenarios (+1) | what the users do | [LLM-use-cases.md](LLM-use-cases.md) (UC1, UC2) and the user stories on the GitLab board |
 
 ### 8.1 Code structure (development view)
 
-Each folder maps to one element of the diagrams, so a reader can go from a box to the code.
+Each folder maps to one element of the diagrams, so a reader can go from a box to the code. Main dependencies between the folders:
+
+```mermaid
+flowchart LR
+    ci[".gitlab-ci.yml, cicd/"] -- "builds, tests" --> fw["firmware/"]
+    ci -- "builds, tests" --> app["web/app/"]
+    ci -- "runs" --> tools["tools/<br/>(test-selection agent)"]
+    app -- "starts as subprocess" --> mcp["web/mcp_server/"]
+    app -- "serves" --> idx["web/index.html"]
+    fw -. "MQTT topics + JSON<br/>(runtime only)" .-> app
+```
 
 | Folder / file | Contents | Runs as (section 7) | Tests and CI job |
 |---|---|---|---|
-| `firmware/` | firmware of the board: FreeRTOS tasks, McuLib, on-target tests | `.uf2` on the Pico W | `build`, `test-on-target` |
+| `firmware/` | firmware of the board: FreeRTOS tasks, McuLib, on-target tests | `.uf2` on the Pico W | `build`, `firmware-host-test`, `test-on-target` |
 | `firmware-min/` | minimal prototype; conversion, CRC and payload helpers | not deployed | host tests (Unity + CTest) |
 | `web/app/` | backend: `main.py` (API, factory), `mqtt_client.py`, `store.py`, `llm.py` (Recommender, tool loop), `mcp_client.py` (Adapter), `config.py` | service `web` | `web-test`, `web-service-test` |
 | `web/mcp_server/` | MCP server with the tools `get_latest_readings`, `assess_climate` | subprocess inside service `web` | `web-test` (integration) |
-| `web/index.html` | dashboard page | served by `web`, runs in the browser | `web-test` (Playwright) |
-| `web/tests/` | unit, integration and end-to-end tests with fakes | CI only | `web-test` |
+| `web/index.html` | dashboard page | served by `web`, runs in the browser | `web-test` (Playwright), `web-frontend-test` (Cypress) |
+| `web/tests/` | unit and integration tests with test doubles (stubs, spies, fakes) | CI only | `web-test` |
+| `web/frontend-tests/` | Cypress unit tests of the dashboard page (Sinon stubs and spies) | CI only | `web-frontend-test` |
 | `web/Dockerfile` | image of the service `web` | image in the Container Registry | `web-image`, `web-image-publish` |
 | `broker/docker/` | Mosquitto configuration for Compose | service `mosquitto` | `compose-test` |
 | `docker-compose.yml` | the two services, volume, healthchecks, start order | Compose project | `compose-test` |
