@@ -145,11 +145,29 @@ ctest --test-dir build/Test --output-on-failure --verbose
 
 The `Led`, `Sensor`, and `DNS` Unity groups run on the board through J-Run/RTT. For a remote J-Link, set `PICO_SEGGER_IP` to the J-Link Remote Server address before configuring. See [`firmware/src/tests/README.md`](firmware/src/tests/README.md) for details.
 
-Web tests and the CI agent are documented in the [web testing guide](web/web-tests.md).
+### Web tests
+
+The web tests need no broker, no LLM and no key: the LLM, the MCP tools and the broker are replaced by test doubles. Backend tests (pytest, Python 3.12), from the repository root:
+
+```sh
+pip install -r web/requirements-test.txt
+python -m playwright install chromium   # once, for the browser test
+python -m pytest web/tests -v
+```
+
+Frontend unit tests of the dashboard page (Cypress, Node 20 or newer):
+
+```sh
+cd web/frontend-tests
+npm ci
+npm test
+```
+
+`npm test` serves `web/` on `127.0.0.1:8081` and runs Cypress headless. In a VS Code terminal, unset `ELECTRON_RUN_AS_NODE` first, otherwise Cypress fails with "bad option: --smoke-test". Purpose, type and test double of every web test: [`web/web-tests.md`](web/web-tests.md).
 
 ## CI/CD & Releases
 
-GitLab CI runs on branch pushes, tags, and manual pipeline starts. The `smart-test-agent` selects relevant test suites on branch pushes, while the `web-test` job remains a deterministic web test gate; web and firmware pipeline jobs are also controlled by changed paths. See the [CI/CD guide](cicd/README.md) for job rules and runner requirements.
+GitLab CI runs on branch pushes, tags, and manual pipeline starts. The `smart-test-agent` selects relevant test suites on branch pushes. The web tests (`web-test`, `web-frontend-test`) run on every commit as a fixed gate; the firmware jobs and the web image and compose jobs run only when their files change. See the [CI/CD guide](cicd/README.md) for job rules and runner requirements.
 
 To publish a release, update `CHANGELOG.md`, merge the changes to `main`, then create and push a semantic version tag:
 
@@ -205,7 +223,8 @@ A tag matching `vX.Y.Z` triggers the release jobs: the firmware UF2 is uploaded 
 | `firmware/src/tests/` | Unity/CTest tests, also run on the board | Person 2 |
 | `firmware-min/` | our minimal firmware (SHT3x, WiFi, MQTT) | Alessio |
 | `web/` | backend, frontend, MCP server, LLM recommendation | Person 3 |
-| `web/tests/` | pytest (unit, integration, end-to-end with Playwright) | Person 3 |
+| `web/tests/` | pytest (unit and integration, one test in headless Chromium with Playwright) | Person 3 |
+| `web/frontend-tests/` | Cypress unit tests of the dashboard page | Person 3 |
 | `broker/` | Mosquitto configuration | Person 3 (T5), Alessio (Docker part, #40) |
 | `design/` | design specification and LLM use cases | everyone |
 | `docs/` | MCP diagram (`docs/mcp/`), design v1, master plan | Alessio, Person 2 |
