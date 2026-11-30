@@ -6,6 +6,8 @@ Raspberry Pi Pico W with an SHT3x sensor publishes temperature and humidity over
 SHT3x -> Pico W -> WiFi -> MQTT broker (Mosquitto) -> web server -> browser (+ LLM)
 ```
 
+**Graders:** every deliverable of the group project (board, design, Docker, web tests, embedded tests, CI/CD) is listed with links in [`DELIVERABLES.md`](DELIVERABLES.md).
+
 ## Live data
 
 Dashboard with the real readings from the Pico W: *(not published in this public mirror)*
@@ -180,6 +182,7 @@ A tag matching `vX.Y.Z` triggers the release jobs: the firmware UF2 is uploaded 
 
 ## Documentation Links
 
+- [Deliverables of the group project](DELIVERABLES.md)
 - [Design specification](design/design_specification.md) and [design documents](design/)
 - [CI/CD pipeline and release guide](cicd/README.md)
 - [Web testing guide](web/web-tests.md)
