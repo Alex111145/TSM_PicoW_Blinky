@@ -19,6 +19,8 @@
 #include "test_leds.h"
 #include "test_dns_resolver.h"
 #include "test_sensor.h"
+#include "test_mqtt_target.h"
+#include "test_sht31.h"
 
 static void TestArgFailed(void) {
   TEST_ASSERT_MESSAGE(false, "wrong test_arg value");
@@ -37,6 +39,14 @@ void Tests_Run(void) {
       RUN_TEST(TestLeds_Toggle);
     } else if (McuUtility_strcmp(buf, "sensor")==0) {
       RUN_TEST(TestSensor_ReadTempHum);
+      RUN_TEST(TestSensor_Stability);
+    } else if (McuUtility_strcmp(buf, "mqtt")==0) {
+      RUN_TEST(TestMqtt_PayloadOnTarget);
+      RUN_TEST(TestMqtt_PayloadFromSensor);
+    } else if (McuUtility_strcmp(buf, "sht31")==0) {
+      RUN_TEST(TestSht31_ConversionOnTarget);
+      RUN_TEST(TestSht31_CrcOnTarget);
+      RUN_TEST(TestSht31_StatusRegister);
     } else if (McuUtility_strcmp(buf, "dns")==0) {
       RUN_TEST(TestDnsResolver_Test);
     } else {
@@ -64,7 +74,7 @@ void Tests_Init(void) {
   if (xTaskCreate(
       TestTask,  /* pointer to the task */
       "Test", /* task name for kernel awareness debugging */
-      1500/sizeof(StackType_t), /* task stack size */
+      2048/sizeof(StackType_t), /* task stack size */
       (void*)NULL, /* optional task startup argument */
       tskIDLE_PRIORITY,  /* initial priority */
       (TaskHandle_t*)NULL /* optional task handle to create */

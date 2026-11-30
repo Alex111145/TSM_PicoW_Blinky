@@ -42,7 +42,7 @@
 #define SHT31_CRC8_POLYNOMIAL  0x31    /* Seed for CRC polynomial */
 #define SHT31_CRC8_INIT        0xFF    /* Init value for CRC */
 
-static uint8_t SHT31_GenerateCRC(uint8_t *data, uint8_t datalen) {
+uint8_t McuSHT31_CalcCRC8(const uint8_t *data, uint8_t datalen) {
   /* calculates 8-Bit checksum with given polynomial */
   uint8_t crc = SHT31_CRC8_INIT;
   uint8_t b;
@@ -82,7 +82,7 @@ uint8_t SHT31_ReadStatus(uint16_t *status) {
     *status = 0;
     return res;
   }
-  crc = SHT31_GenerateCRC(stat, 2);
+  crc = McuSHT31_CalcCRC8(stat, 2);
   if (crc!=stat[2]) {
     return ERR_CRC; /* wrong CRC */
   }
@@ -98,6 +98,26 @@ uint8_t McuSHT31_Reset(void) {
   return SHT31_WriteCommand(SHT31_SOFTRESET);
 }
 
+float McuSHT31_RawToCelsius(uint16_t raw) {
+  /* source: https://github.com/adafruit/Adafruit_SHT31/blob/master/Adafruit_SHT31.cpp */
+  int32_t stemp = (int32_t)raw;
+  /* simplified (65536 instead of 65535) integer version of:
+   * temp = (stemp * 175.0f) / 65535.0f - 45.0f;
+   */
+  stemp = ((4375 * stemp) >> 14) - 4500;
+  return (float)stemp / 100.0f;
+}
+
+float McuSHT31_RawToHumidity(uint16_t raw) {
+  /* source: https://github.com/adafruit/Adafruit_SHT31/blob/master/Adafruit_SHT31.cpp */
+  uint32_t shum = (uint32_t)raw;
+  /* simplified (65536 instead of 65535) integer version of:
+   * humidity = (shum * 100.0f) / 65535.0f;
+   */
+  shum = (625 * shum) >> 12;
+  return (float)shum / 100.0f;
+}
+
 uint8_t McuSHT31_ReadTempHum(float *temperature, float *humidity) {
   uint16_t ST, SRH;
   uint8_t readbuffer[6];
@@ -111,29 +131,16 @@ uint8_t McuSHT31_ReadTempHum(float *temperature, float *humidity) {
     return res;
   }
   ST = (readbuffer[0]<<8)|readbuffer[1];
-  if (readbuffer[2] != SHT31_GenerateCRC(readbuffer, 2)) {
+  if (readbuffer[2] != McuSHT31_CalcCRC8(readbuffer, 2)) {
     return ERR_CRC;
   }
 
   SRH = (readbuffer[3]<<8)|readbuffer[4];
-  if (readbuffer[5] != SHT31_GenerateCRC(readbuffer+3, 2)) {
+  if (readbuffer[5] != McuSHT31_CalcCRC8(readbuffer+3, 2)) {
     return ERR_CRC;
   }
-  /* source: https://github.com/adafruit/Adafruit_SHT31/blob/master/Adafruit_SHT31.cpp */
-  int32_t stemp = (int32)ST;
-  /* simplified (65536 instead of 65535) integer version of:
-   * temp = (stemp * 175.0f) / 65535.0f - 45.0f;
-   */
-  stemp = ((4375 * stemp) >> 14) - 4500;
-  *temperature = (float)stemp / 100.0f;
-
-  /* source: https://github.com/adafruit/Adafruit_SHT31/blob/master/Adafruit_SHT31.cpp */
-  uint32_t shum = (uint32_t)SRH;
-  /* simplified (65536 instead of 65535) integer version of:
-   * humidity = (shum * 100.0f) / 65535.0f;
-   */
-  shum = (625 * shum) >> 12;
-  *humidity = (float)shum / 100.0f;
+  *temperature = McuSHT31_RawToCelsius(ST);
+  *humidity = McuSHT31_RawToHumidity(SRH);
   return ERR_OK;
 }
 

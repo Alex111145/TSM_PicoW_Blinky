@@ -57,6 +57,28 @@ uint8_t McuSHT31_Heater(bool on);
 uint8_t SHT31_ReadStatus(uint16_t *status);
 
 /*!
+ * \brief Computes the sensor CRC-8 (polynomial 0x31, init 0xFF)
+ * \param data Data bytes
+ * \param datalen Number of bytes
+ * \return CRC-8 value
+ */
+uint8_t McuSHT31_CalcCRC8(const uint8_t *data, uint8_t datalen);
+
+/*!
+ * \brief Converts a raw 16bit temperature value to degree C
+ * \param raw Raw sensor value
+ * \return Temperature in degree C
+ */
+float McuSHT31_RawToCelsius(uint16_t raw);
+
+/*!
+ * \brief Converts a raw 16bit humidity value to %RH
+ * \param raw Raw sensor value
+ * \return Relative humidity in percent
+ */
+float McuSHT31_RawToHumidity(uint16_t raw);
+
+/*!
  * \brief Read temperature and relative humidity
  * \param temperature Pointer to where to store the value
  * \param humidity Pointer to where to store the value
