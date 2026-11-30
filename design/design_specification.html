@@ -53,7 +53,7 @@ MCP diagram of the lesson of 27 Oct (already sent to the professor): <a href="..
 </tbody>
 </table>
 <p>Note on publish-subscribe: we only use it on the path sensor → backend, not in the whole architecture. Following the course slides we classify it as an architecture style for messaging.</p>
-<p>Styles <strong>not used</strong>: microservices and SOA (one backend service is enough; the MCP server is only a subprocess of it), event-driven architecture beyond the MQTT publish-subscribe above, and MVC (see 2.2).</p>
+<p>Styles <strong>not used</strong>: microservices and SOA (one backend service is enough; the MCP server is only a subprocess of it), and event-driven architecture beyond the MQTT publish-subscribe above. MVC is an architectural pattern, not a style; we do not use it either (see 2.2).</p>
 <h3>2.2 Architectural patterns</h3>
 <table>
 <thead>
@@ -243,12 +243,12 @@ MCP diagram of the lesson of 27 Oct (already sent to the professor): <a href="..
 <tr>
 <td>MQTT subscriber</td>
 <td>observer callbacks of paho, parses the payload, hands the values to the Store</td>
-<td>none yet (#18)</td>
+<td>unit, <code>test_unit_payload.py</code> (<code>parse_payload</code>); integration, <code>test_integration_data_path.py</code> (spy MQTT client → Store → HTTP API)</td>
 </tr>
 <tr>
 <td>Store</td>
 <td>pairs temperature and humidity into one reading, bounded buffers (invariant: max 100 readings), aggregation every 10 min, persistence</td>
-<td>none yet (#18)</td>
+<td>unit, <code>test_unit_store.py</code> (pairing, max 100, aggregation); integration, <code>test_integration_data_path.py</code> (restart, 48 h limit, broken file)</td>
 </tr>
 <tr>
 <td>Recommender</td>
@@ -263,7 +263,7 @@ MCP diagram of the lesson of 27 Oct (already sent to the professor): <a href="..
 <tr>
 <td>Settings</td>
 <td>reads the configuration once; no secret in the code or the image</td>
-<td>none yet</td>
+<td>unit, <code>test_unit_settings.py</code> (defaults, precedence of environment and files, types)</td>
 </tr>
 </tbody>
 </table>

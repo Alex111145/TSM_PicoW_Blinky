@@ -23,7 +23,7 @@ Terminology as in the course slides: **styles** describe the overall organisatio
 
 Note on publish-subscribe: we only use it on the path sensor → backend, not in the whole architecture. Following the course slides we classify it as an architecture style for messaging.
 
-Styles **not used**: microservices and SOA (one backend service is enough; the MCP server is only a subprocess of it), event-driven architecture beyond the MQTT publish-subscribe above, and MVC (see 2.2).
+Styles **not used**: microservices and SOA (one backend service is enough; the MCP server is only a subprocess of it), and event-driven architecture beyond the MQTT publish-subscribe above. MVC is an architectural pattern, not a style; we do not use it either (see 2.2).
 
 ### 2.2 Architectural patterns
 
@@ -148,11 +148,11 @@ flowchart TB
 | Component | Responsibility | Tests today |
 |---|---|---|
 | HTTP API | routes, JSON responses, serves the page; built by the factory `create_app` with real or fake parts | integration frontend ↔ backend, `test_e2e_recommendation.py` (Playwright, `connect=False`: no broker, no MCP, no file) |
-| MQTT subscriber | observer callbacks of paho, parses the payload, hands the values to the Store | none yet (#18) |
-| Store | pairs temperature and humidity into one reading, bounded buffers (invariant: max 100 readings), aggregation every 10 min, persistence | none yet (#18) |
+| MQTT subscriber | observer callbacks of paho, parses the payload, hands the values to the Store | unit, `test_unit_payload.py` (`parse_payload`); integration, `test_integration_data_path.py` (spy MQTT client → Store → HTTP API) |
+| Store | pairs temperature and humidity into one reading, bounded buffers (invariant: max 100 readings), aggregation every 10 min, persistence | unit, `test_unit_store.py` (pairing, max 100, aggregation); integration, `test_integration_data_path.py` (restart, 48 h limit, broken file) |
 | Recommender | orchestrator: runs the tool loop (max 5 LLM calls), caches the answer, always returns a text (`llm`, `rules`, `none`) | unit, `test_unit_tool_loop.py` (fake LLM, fake tools) |
 | MCP client | starts the MCP server, converts schemas and results (Adapter) | integration, `test_integration_mcp.py` (real MCP server) |
-| Settings | reads the configuration once; no secret in the code or the image | none yet |
+| Settings | reads the configuration once; no secret in the code or the image | unit, `test_unit_settings.py` (defaults, precedence of environment and files, types) |
 
 ### 5.2 Firmware
 
