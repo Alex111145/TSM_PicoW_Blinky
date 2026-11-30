@@ -145,7 +145,7 @@ cmake --build --preset app-test
 ctest --test-dir build/Test --output-on-failure --verbose
 ```
 
-The `Led`, `Sensor`, and `DNS` Unity groups run on the board through J-Run/RTT. For a remote J-Link, set `PICO_SEGGER_IP` to the J-Link Remote Server address before configuring. See [`firmware/src/tests/README.md`](firmware/src/tests/README.md) for details.
+The `Led`, `Sensor`, `DNS`, `Mqtt` (MQTT payload built on the target) and `Sht31` (raw conversion, CRC and status register of the SHT31 driver) Unity groups run on the board through J-Run/RTT. To run them locally inside the devcontainer Docker image, with log and JUnit report saved to `firmware/test-results/<date>-docker/`, use [`firmware/scripts/run-target-tests-docker.sh`](firmware/scripts/run-target-tests-docker.sh) (or the `.ps1` version on Windows). For a remote J-Link, set `PICO_SEGGER_IP` to the J-Link Remote Server address before configuring. See [`firmware/src/tests/README.md`](firmware/src/tests/README.md) for details.
 
 ### Web tests
 
