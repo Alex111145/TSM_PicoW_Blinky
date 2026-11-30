@@ -95,7 +95,7 @@ MCP diagram of the lesson of 27 Oct (already sent to the professor): <a href="..
 <tr>
 <td><strong>Strategy</strong> (passed in by dependency injection)</td>
 <td><code>Recommender(settings, tools, ask)</code>: the LLM call (<code>ask</code>) and the tools are passed in</td>
-<td>the same orchestrator works with the school LLM, Ollama, or test doubles (fake LLM, fake tools) without changing the code</td>
+<td>the same orchestrator works with the school LLM, Ollama, or test doubles (stub LLM, fake tools) without changing the code</td>
 </tr>
 <tr>
 <td><strong>Factory</strong> (simple factory function, not the GoF Factory Method)</td>
@@ -253,7 +253,7 @@ MCP diagram of the lesson of 27 Oct (already sent to the professor): <a href="..
 <tr>
 <td>Recommender</td>
 <td>orchestrator: runs the tool loop (max 5 LLM calls), caches the answer, always returns a text (<code>llm</code>, <code>rules</code>, <code>none</code>)</td>
-<td>unit, <code>test_unit_tool_loop.py</code> (fake LLM, fake tools)</td>
+<td>unit, <code>test_unit_tool_loop.py</code> (stub LLM, fake tools)</td>
 </tr>
 <tr>
 <td>MCP client</td>
@@ -381,7 +381,8 @@ MCP diagram of the lesson of 27 Oct (already sent to the professor): <a href="..
         subgraph host[&quot;Laptop: Docker Engine&quot;]
             subgraph compose[&quot;Docker Compose project (docker-compose.yml), default network&quot;]
                 mosq[&quot;&lt;b&gt;service mosquitto&lt;/b&gt;&lt;br/&gt;image eclipse-mosquitto:2.0.20&lt;br/&gt;port 1883 published (for the Pico)&lt;br/&gt;healthcheck: TCP 1883 open&lt;br/&gt;restart: unless-stopped&quot;]
-                subgraph webc[&quot;&lt;b&gt;service web&lt;/b&gt;: image built from web/Dockerfile&lt;br/&gt;port 8080 published, healthcheck: GET /api/history&lt;br/&gt;restart: unless-stopped&quot;]
+                subgraph webc[&quot;&lt;b&gt;service web&lt;/b&gt;&quot;]
+                    webinfo[&quot;image built from web/Dockerfile&lt;br/&gt;port 8080 published&lt;br/&gt;healthcheck: GET /api/history&lt;br/&gt;restart: unless-stopped&quot;]
                     api[&quot;&lt;b&gt;backend&lt;/b&gt;&lt;br/&gt;&lt;i&gt;Python 3.12, FastAPI + uvicorn,&lt;br/&gt;paho-mqtt 2&lt;/i&gt;&quot;]
                     mcps[&quot;&lt;b&gt;MCP server&lt;/b&gt;&lt;br/&gt;subprocess, stdio, no port&lt;br/&gt;&lt;i&gt;MCP Python SDK (FastMCP)&lt;/i&gt;&quot;]
                 end
@@ -445,7 +446,7 @@ MCP diagram of the lesson of 27 Oct (already sent to the professor): <a href="..
 <li>Broker credentials and the LLM key come from environment variables, never from the image or the repository.</li>
 <li>If the school LLM is down, the app keeps working with the rule-based recommendation; Ollama can replace it offline.</li>
 </ul>
-<p>CI/CD infrastructure (stages <code>lint → build → test → publish → deploy</code>, as in MR !39; every job runs only when its part of the repository changed, compared with <code>main</code>):</p>
+<p>CI/CD infrastructure (stages <code>lint → build → test → publish → deploy</code>, as in MR !39; <code>web-test</code> and <code>web-frontend-test</code> run on every commit (course requirement); <code>commit-lint</code> runs on every branch push except <code>main</code>; the other jobs (build, firmware tests, web image, web service test, compose test) run only when their part of the repository changed, compared with <code>main</code> on branches; <code>web-image-publish</code> runs on <code>main</code> when <code>web/</code> or the CI file changed and on release tags; <code>deploy</code> and <code>pages</code> only on release tags):</p>
 <pre class="mermaid">flowchart LR
     push[&quot;git push / tag vX.Y.Z&quot;] --&gt; gl[&quot;GitLab pipeline&quot;]
     gl --&gt; lint[&quot;&lt;b&gt;commit-lint&lt;/b&gt;&lt;br/&gt;Conventional Commits&quot;]
@@ -461,6 +462,8 @@ MCP diagram of the lesson of 27 Oct (already sent to the professor): <a href="..
     reg -- &quot;image as CI service&quot; --&gt; websvc[&quot;&lt;b&gt;web-service-test&lt;/b&gt;&lt;br/&gt;curl /api/history&lt;br/&gt;on the pushed image&quot;]
     websvc --&gt; publish[&quot;&lt;b&gt;web-image-publish&lt;/b&gt; (main, tags)&lt;br/&gt;tags the tested image&lt;br/&gt;latest / vX.Y.Z&quot;]
     webtest --&gt; publish
+    webfront --&gt; publish
+    webimg -- &quot;image name&quot; --&gt; publish
     publish --&gt; reg
     gl --&gt; agent[&quot;&lt;b&gt;smart-test-agent&lt;/b&gt; (#42)&lt;br/&gt;MCP tools + path guardrails,&lt;br/&gt;selects host-side test suites,&lt;br/&gt;reads lessons of past runs&quot;]
     agent --&gt; llm[&quot;&lt;b&gt;School LLM&lt;/b&gt;&lt;br/&gt;test-suite selection&quot;]
@@ -509,7 +512,7 @@ MCP diagram of the lesson of 27 Oct (already sent to the professor): <a href="..
 </tr>
 <tr>
 <td>Web tests</td>
-<td>pytest, Playwright (headless Chromium), fakes for LLM and MCP tools</td>
+<td>pytest, Playwright (headless Chromium), a stub for the LLM and fake MCP tools</td>
 </tr>
 <tr>
 <td>CI test selection</td>
@@ -610,9 +613,15 @@ MCP diagram of the lesson of 27 Oct (already sent to the professor): <a href="..
 </tr>
 <tr>
 <td><code>web/tests/</code></td>
-<td>unit, integration and end-to-end tests with fakes</td>
+<td>unit and integration tests with test doubles (stubs, spies, fakes)</td>
 <td>CI only</td>
 <td><code>web-test</code></td>
+</tr>
+<tr>
+<td><code>web/frontend-tests/</code></td>
+<td>Cypress unit tests of the dashboard page (Sinon stubs and spies)</td>
+<td>CI only</td>
+<td><code>web-frontend-test</code></td>
 </tr>
 <tr>
 <td><code>web/Dockerfile</code></td>
