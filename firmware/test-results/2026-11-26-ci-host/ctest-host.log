@@ -1,0 +1,14 @@
+# Host tests (SHT3x conversion, CRC, MQTT payload)
+# GitLab job 1048537, pipeline 302396, commit 37bfaa91 on main, 26 Nov 2026
+# runner: GitLab shared runner, image ubuntu:24.04
+# extract of the job log: only the ctest part (build output and runner lines removed)
+
+ctest --test-dir build/HostTest --output-on-failure --output-junit junit-host.xml
+Internal ctest changing into directory: /builds/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/build/HostTest
+Test project /builds/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/build/HostTest
+    Start 1: FirmwareTests
+1/1 Test #1: FirmwareTests ....................   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   0.00 sec

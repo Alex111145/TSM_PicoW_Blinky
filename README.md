@@ -6,6 +6,8 @@ Raspberry Pi Pico W with an SHT3x sensor publishes temperature and humidity over
 SHT3x -> Pico W -> WiFi -> MQTT broker (Mosquitto) -> web server -> browser (+ LLM)
 ```
 
+**Graders:** every deliverable of the group project (board, design, Docker, web tests, embedded tests, CI/CD) is listed with links in [`DELIVERABLES.md`](DELIVERABLES.md).
+
 ## Live data
 
 Dashboard with the real readings from the Pico W: *(not published in this public mirror)*
@@ -143,7 +145,7 @@ cmake --build --preset app-test
 ctest --test-dir build/Test --output-on-failure --verbose
 ```
 
-The `Led`, `Sensor`, and `DNS` Unity groups run on the board through J-Run/RTT. For a remote J-Link, set `PICO_SEGGER_IP` to the J-Link Remote Server address before configuring. See [`firmware/src/tests/README.md`](firmware/src/tests/README.md) for details.
+The `Led`, `Sensor`, `DNS`, `Mqtt` (MQTT payload built on the target) and `Sht31` (raw conversion, CRC and status register of the SHT31 driver) Unity groups run on the board through J-Run/RTT. To run them locally inside the devcontainer Docker image, with log and JUnit report saved to `firmware/test-results/<date>-docker/`, use [`firmware/scripts/run-target-tests-docker.sh`](firmware/scripts/run-target-tests-docker.sh) (or the `.ps1` version on Windows). For a remote J-Link, set `PICO_SEGGER_IP` to the J-Link Remote Server address before configuring. See [`firmware/src/tests/README.md`](firmware/src/tests/README.md) for details.
 
 ### Web tests
 
@@ -180,6 +182,7 @@ A tag matching `vX.Y.Z` triggers the release jobs: the firmware UF2 is uploaded 
 
 ## Documentation Links
 
+- [Deliverables of the group project](DELIVERABLES.md)
 - [Design specification](design/design_specification.md) and [design documents](design/)
 - [CI/CD pipeline and release guide](cicd/README.md)
 - [Web testing guide](web/web-tests.md)

@@ -71,8 +71,18 @@ add_test(
   COMMAND ${JRUN_CTEST_COMMAND} --args "dns" ${TEST_EXECUTABLE}
 )
 
+add_test(
+  NAME Mqtt
+  COMMAND ${JRUN_CTEST_COMMAND} --args "mqtt" ${TEST_EXECUTABLE}
+)
+
+add_test(
+  NAME Sht31
+  COMMAND ${JRUN_CTEST_COMMAND} --args "sht31" ${TEST_EXECUTABLE}
+)
+
 set_tests_properties(
-  Led Sensor DNS 
+  Led Sensor DNS Mqtt Sht31
   PROPERTIES 
   TIMEOUT 15
 ) 

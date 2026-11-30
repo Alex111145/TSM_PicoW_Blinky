@@ -118,21 +118,29 @@ int MqttSensor_Publish_Enabled(bool isEnabled) {
   return McuMqttClient_PublishText(MQTT_SENSOR_CONFIG_TOPIC_NAME_SENSOR_ENABLE, (char*)buf);
 }
 
+void MqttSensor_FormatTemperature(uint8_t *buf, size_t bufSize, float temperature) {
+  McuUtility_strcpy(buf, bufSize, (unsigned char*)"{\"temperature\": ");
+  McuUtility_strcatNumFloat(buf, bufSize, temperature, 2);
+  McuUtility_strcat(buf, bufSize, (unsigned char*)", \"unit\": \"°C\"}");
+}
+
+void MqttSensor_FormatHumidity(uint8_t *buf, size_t bufSize, float humidity) {
+  McuUtility_strcpy(buf, bufSize, (unsigned char*)"{\"humidity\": ");
+  McuUtility_strcatNumFloat(buf, bufSize, humidity, 2);
+  McuUtility_strcat(buf, bufSize, (unsigned char*)", \"unit\": \"%\"}");
+}
+
 int MqttSensor_Publish_SensorValues(float temperature, float humidity) {
   err_t res;
   uint8_t buf[64];
 
-  McuUtility_strcpy(buf, sizeof(buf), (unsigned char*)"{\"temperature\": ");
-  McuUtility_strcatNumFloat(buf, sizeof(buf), temperature, 2);
-  McuUtility_strcat(buf, sizeof(buf), (unsigned char*)", \"unit\": \"°C\"}");
+  MqttSensor_FormatTemperature(buf, sizeof(buf), temperature);
   res = McuMqttClient_PublishText(MQTT_SENSOR_CONFIG_TOPIC_NAME_SENSOR_TEMPERATURE, (char*)buf);
   if (res!=ERR_OK) {
     return res;
   }
 
-  McuUtility_strcpy(buf, sizeof(buf), (unsigned char*)"{\"humidity\": ");
-  McuUtility_strcatNumFloat(buf, sizeof(buf), humidity, 2);
-  McuUtility_strcat(buf, sizeof(buf), (unsigned char*)", \"unit\": \"%\"}");
+  MqttSensor_FormatHumidity(buf, sizeof(buf), humidity);
   return McuMqttClient_PublishText(MQTT_SENSOR_CONFIG_TOPIC_NAME_SENSOR_HUMIDITY, (char*)buf);
 }
 

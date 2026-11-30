@@ -15,6 +15,7 @@ extern "C" {
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <stddef.h>
 
 /*! \brief IDs of MQTT topics handled by this module. */
 typedef enum topic_ID_e {
@@ -33,6 +34,22 @@ bool MqttSensor_GetIsEnabled(void);
  * \return MQTT client status code.
  */
 int MqttSensor_Publish_Enabled(bool isEnabled);
+
+/*!
+ * \brief Build the temperature payload, e.g. {"temperature": 23.50, "unit": "°C"}
+ * \param buf Destination buffer
+ * \param bufSize Size of the buffer in bytes
+ * \param temperature Temperature value in degree C.
+ */
+void MqttSensor_FormatTemperature(uint8_t *buf, size_t bufSize, float temperature);
+
+/*!
+ * \brief Build the humidity payload, e.g. {"humidity": 47.25, "unit": "%"}
+ * \param buf Destination buffer
+ * \param bufSize Size of the buffer in bytes
+ * \param humidity Relative humidity in percent.
+ */
+void MqttSensor_FormatHumidity(uint8_t *buf, size_t bufSize, float humidity);
 
 /*!
  * \brief Publish temperature and humidity sensor values.
