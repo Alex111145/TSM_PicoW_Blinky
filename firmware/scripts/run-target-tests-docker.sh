@@ -37,6 +37,7 @@ fi
 # (built in with Docker Desktop, host-gateway entry needed with Docker Engine on Linux)
 echo "== Running the on-target tests (result folder: ${RESULT_DIR})"
 set +e
+# the image entrypoint is bash, so the last argument is the script to run in the container
 docker run --rm \
   --add-host=host.docker.internal:host-gateway \
   --env-file "${FIRMWARE_DIR}/.devcontainer/devcontainer.env" \
@@ -47,8 +48,7 @@ docker run --rm \
   -v "${FIRMWARE_DIR}:/workspace" \
   -v "${BUILD_VOLUME}:/workspace/build" \
   -w /workspace \
-  # the image entrypoint is bash, so the argument is the script to run
-"${IMAGE_TAG}" scripts/run-target-tests-inside.sh
+  "${IMAGE_TAG}" scripts/run-target-tests-inside.sh
 status=$?
 set -e
 
