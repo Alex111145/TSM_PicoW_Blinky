@@ -147,7 +147,7 @@ flowchart TB
 
 | Component | Responsibility | Tests today |
 |---|---|---|
-| HTTP API | routes, JSON responses, serves the page; built by the factory `create_app` with real or fake parts | end-to-end, `test_e2e_recommendation.py` (Playwright, `connect=False`: no broker, no MCP, no file) |
+| HTTP API | routes, JSON responses, serves the page; built by the factory `create_app` with real or fake parts | integration frontend ↔ backend, `test_e2e_recommendation.py` (Playwright, `connect=False`: no broker, no MCP, no file) |
 | MQTT subscriber | observer callbacks of paho, parses the payload, hands the values to the Store | none yet (#18) |
 | Store | pairs temperature and humidity into one reading, bounded buffers (invariant: max 100 readings), aggregation every 10 min, persistence | none yet (#18) |
 | Recommender | orchestrator: runs the tool loop (max 5 LLM calls), caches the answer, always returns a text (`llm`, `rules`, `none`) | unit, `test_unit_tool_loop.py` (fake LLM, fake tools) |
@@ -279,7 +279,7 @@ Sensor path, for completeness: the firmware sensor task reads the SHT31 every 1 
 ```mermaid
 flowchart LR
     subgraph lan["Local network (WiFi)"]
-        pico["<b>Pico W</b> + SHT31 + J-Link<br/>firmware .uf2<br/><i>C, FreeRTOS, McuLib,<br/>Pico SDK 2.1.1, lwIP MQTT</i>"]
+        pico["<b>Pico W</b> + SHT31 + J-Link<br/>firmware .uf2<br/><i>C, FreeRTOS, McuLib,<br/>Pico SDK, lwIP MQTT</i>"]
         browser["<b>Browser</b><br/>any device in the LAN<br/><i>HTML + JavaScript + Chart.js 4</i>"]
         subgraph host["Laptop: Docker Engine"]
             subgraph compose["Docker Compose project (docker-compose.yml), default network"]
