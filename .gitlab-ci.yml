@@ -179,7 +179,7 @@ build:
     paths:
       - ${APP_NAME}.uf2
       - doxygen-html/
-    expire_in: 1 week
+    expire_in: 6 months # kept for the grading of the project
 
 
 # Build the web application image and push it to the GitLab Container Registry of the project.
@@ -239,7 +239,7 @@ test-on-target:
     paths:
       - firmware/build/Test/Testing/
       - firmware/build/Test/junit-target.xml
-    expire_in: 1 week
+    expire_in: 6 months # kept for the grading of the project
 
 firmware-host-test:
   extends: .rules-firmware
@@ -259,7 +259,7 @@ firmware-host-test:
       junit: firmware/build/HostTest/junit-host.xml
     paths:
       - firmware/build/HostTest/junit-host.xml
-    expire_in: 1 week
+    expire_in: 6 months # kept for the grading of the project
 
 
 # Web tests (unit and integration, one of them in headless Chromium).
@@ -298,7 +298,7 @@ web-test:
     paths:
       - web/web-report.xml
       - web/web-test.log
-    expire_in: 1 week
+    expire_in: 6 months # kept for the grading of the project
 
 
 # Starts the image pushed by web-image as a service (pulled from the registry by the runner) and calls the API.
@@ -358,7 +358,7 @@ web-frontend-test:
       - web/frontend-tests/cypress/screenshots/
     reports:
       junit: web/frontend-tests/results/frontend-report-*.xml
-    expire_in: 1 week
+    expire_in: 6 months # kept for the grading of the project
 
 
 # Select and run only relevant suites on every branch push. needs: [] lets this
