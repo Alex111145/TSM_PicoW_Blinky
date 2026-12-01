@@ -180,7 +180,7 @@ DETAILS = {
     "6b": dict(sev="medium", build="`web/server.py` + `web/index.html`, branch `embedded-mvp`", env=PC,
                steps=["Start the broker and run `python web/server.py`.", "Open `http://localhost:8080`.", "Call `GET /misure` and `GET /api/history`.", "Switch the Pico off and restart the server."],
                observed="Page with Chart.js chart of temperature and humidity. `/misure` returns the last 100 readings, `/api/history` the 10-minute averages of the last 48 h. With the Pico off the page stays online and shows the last data; history is saved to `web/history.json` and reloaded at start.",
-               analysis="Minimal server so the team has real data from day one. It is the starting point for T8/T9 (Person 3). Optional public link through a Cloudflare tunnel (`tools/avvia_dashboard.ps1`).",
+               analysis="Minimal server so the team has real data from day one. It is the starting point for T8/T9 (Person 3). Optional public link through a Cloudflare tunnel (`tools/start_dashboard.ps1`).",
                repro="always", summary="Done. Minimal backend and chart available to the whole team."),
     "6c": dict(sev="high", build="TSM_PicoW_Sensor.uf2 with McuLib fixes, branch `embedded-mvp`", env=EMB,
                steps=["Run the board for several hours publishing to the broker.", "Stop and restart the broker and the WiFi during the run.", "Block the firmware on purpose and check that the board reboots."],
