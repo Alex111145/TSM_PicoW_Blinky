@@ -31,6 +31,30 @@ void TestMqtt_PayloadOnTarget(void) {
   TEST_ASSERT_EQUAL_HEX8(0xA5, small[16]);
 }
 
+/* negative test: buffers of 1 and 5 bytes are far too small for the JSON, the output is cut, terminated, and nothing is written behind it */
+void TestMqtt_PayloadBufferTooSmall(void) {
+  uint8_t buf[8];
+  size_t i;
+
+  for (i=0; i<sizeof(buf); i++) {
+    buf[i] = 0xA5; /* canary */
+  }
+  MqttSensor_FormatTemperature(buf, 1, 23.5f);
+  TEST_ASSERT_EQUAL_HEX8_MESSAGE(0, buf[0], "1 byte buffer: only the terminator fits");
+  TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xA5, buf[1], "1 byte buffer: written behind the buffer");
+
+  buf[5] = 0xA5;
+  MqttSensor_FormatHumidity(buf, 5, 47.25f);
+  TEST_ASSERT_EQUAL_STRING_MESSAGE("{\"hu", (char*)buf, "5 byte buffer: output must be cut after 4 characters");
+  TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xA5, buf[5], "5 byte buffer: written behind the buffer");
+  TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xA5, buf[7], "5 byte buffer: written behind the buffer");
+
+  buf[5] = 0xA5;
+  MqttSensor_FormatTemperature(buf, 5, -3.25f);
+  TEST_ASSERT_EQUAL_STRING_MESSAGE("{\"te", (char*)buf, "5 byte buffer: output must be cut after 4 characters");
+  TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xA5, buf[5], "5 byte buffer: written behind the buffer");
+}
+
 #if PL_CONFIG_USE_SHT31
 /* parses "[-]ii.ff" at p (exactly 2 decimals) into hundredths, returns pointer behind it or NULL */
 static const char *ParseHundredths(const char *p, int32_t *hundredths) {

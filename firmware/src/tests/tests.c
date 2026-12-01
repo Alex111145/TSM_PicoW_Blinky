@@ -42,6 +42,7 @@ void Tests_Run(void) {
       RUN_TEST(TestSensor_Stability);
     } else if (McuUtility_strcmp(buf, "mqtt")==0) {
       RUN_TEST(TestMqtt_PayloadOnTarget);
+      RUN_TEST(TestMqtt_PayloadBufferTooSmall);
       RUN_TEST(TestMqtt_PayloadFromSensor);
     } else if (McuUtility_strcmp(buf, "sht31")==0) {
       RUN_TEST(TestSht31_ConversionOnTarget);
@@ -49,6 +50,7 @@ void Tests_Run(void) {
       RUN_TEST(TestSht31_StatusRegister);
     } else if (McuUtility_strcmp(buf, "dns")==0) {
       RUN_TEST(TestDnsResolver_Test);
+      RUN_TEST(TestDnsResolver_EmptyNameFails); /* last: it replaces the DNS found callback with a fake */
     } else {
       RUN_TEST(TestArgFailed);
      }
@@ -74,7 +76,7 @@ void Tests_Init(void) {
   if (xTaskCreate(
       TestTask,  /* pointer to the task */
       "Test", /* task name for kernel awareness debugging */
-      2048/sizeof(StackType_t), /* task stack size */
+      3072/sizeof(StackType_t), /* task stack size (3 KB: the DNS error path logs, the payload tests format floats) */
       (void*)NULL, /* optional task startup argument */
       tskIDLE_PRIORITY,  /* initial priority */
       (TaskHandle_t*)NULL /* optional task handle to create */
