@@ -2,13 +2,13 @@
 
 All web test cases (also the Cypress frontend tests in `../frontend-tests/`) with purpose, type and test double: [`../web-tests.md`](../web-tests.md).
 
-pytest tests for the web app, MCP part (ticket T26); more backend tests for #18: `test_unit_payload.py`, `test_unit_store.py`, `test_unit_settings.py`, `test_integration_data_path.py`. No real LLM, no broker, no network: the LLM and, where needed, the MCP tools are fakes (`conftest.py`).
+pytest tests for the web app, MCP part (ticket T26); more backend tests for #18: `test_unit_payload.py`, `test_unit_store.py`, `test_unit_settings.py`, `test_integration_data_path.py`. No real LLM, no broker, no network: the LLM is a stub and, where needed, the MCP tools are a spy with canned answers (`conftest.py`); terms and the list of all doubles: [`../web-tests.md`](../web-tests.md#test-doubles-used).
 
-| Type | File | What is real | What is fake |
+| Type | File | What is real | What is replaced (test double) |
 |---|---|---|---|
-| **Unit** | `test_unit_tool_loop.py` | the orchestrator (tool loop in `app/llm.py`) | LLM, MCP tools |
+| **Unit** | `test_unit_tool_loop.py` | the orchestrator (tool loop in `app/llm.py`) | LLM (stub `stub_llm`), MCP tools (spy `SpyTools`) |
 | **Integration** | `test_integration_mcp.py` | MCP client + MCP server (subprocess, stdio): `tools/list`, `tools/call`, limit of 100 readings | — (no LLM involved) |
-| **Integration (frontend ↔ backend)** | `test_e2e_recommendation.py` | server, page, browser (Playwright, headless Chromium): click «Get recommendation» → text appears; click «Get temperature» → reading appears | LLM, MCP tools |
+| **Integration (frontend ↔ backend)** | `test_integration_frontend_backend.py` | server, page, browser (Playwright, headless Chromium): click «Get recommendation» → text appears; click «Get temperature» → reading appears | LLM (stub `stub_llm`), MCP tools (spy `SpyTools`); no broker |
 
 Unit tests:
 
@@ -20,7 +20,7 @@ Unit tests:
 
 ```
 pip install -r web/requirements-test.txt
-python -m playwright install chromium     # once, for the browser test (test_e2e_recommendation.py)
+python -m playwright install chromium     # once, for the browser test (test_integration_frontend_backend.py)
 python -m pytest web/tests -v
 ```
 

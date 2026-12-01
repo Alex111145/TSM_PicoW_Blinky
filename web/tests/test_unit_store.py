@@ -1,4 +1,4 @@
-"""Unit tests: the Store alone (pairing, limit of 100 readings, 10-min averages), with a fake clock. No file, no MQTT."""
+"""Unit tests: the Store alone (pairing, limit of 100 readings, 10-min averages), with a stub clock. No file, no MQTT."""
 from conftest import StubClock
 
 from app.store import MISURE_MAX, PERIOD_S, Store

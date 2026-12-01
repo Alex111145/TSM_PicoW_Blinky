@@ -1,8 +1,8 @@
 // Unit tests of the dashboard page (web/index.html), see web/web-tests.md.
 // The page runs in a real browser, but without the backend and without Chart.js: every dependency is a test double.
 
-// Fake Chart.js: the page only needs `new Chart(...)`, `chart.data` and `chart.update()`.
-const FAKE_CHART = 'window.Chart = class { constructor(el, cfg) { this.data = cfg.data; } update() {} };';
+// Dummy Chart.js: the page only needs `new Chart(...)`, `chart.data` and `chart.update()`; update() does nothing and no test looks at the chart.
+const DUMMY_CHART = 'window.Chart = class { constructor(el, cfg) { this.data = cfg.data; } update() {} };';
 
 const HISTORY = { mqtt: true, period_s: 600, now: 1000, next_update: 1600, last_rx: 995, history: [] };
 const READINGS = [
@@ -17,14 +17,14 @@ const RECOMMENDATION = {
 const json = (win, body) => new win.Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
 
 beforeEach(() => {
-  cy.intercept('GET', /chart\.umd/, { body: FAKE_CHART, headers: { 'content-type': 'application/javascript' } });
+  cy.intercept('GET', /chart\.umd/, { body: DUMMY_CHART, headers: { 'content-type': 'application/javascript' } });
 });
 
 describe('«Get temperature» button', () => {
   it('shows the last reading from GET /misure (fetch replaced by a Sinon stub)', () => {
     cy.visit('/index.html', {
       onBeforeLoad(win) {
-        // Stub: the page's fetch never reaches a server; the stub answers with fixed data per URL.
+        // Stub (also asserted below with calledWith, like a spy): the page's fetch never reaches a server; it answers with fixed data per URL.
         // /misure answers after 300 ms, so the test can see the button locked while the request runs.
         cy.stub(win, 'fetch').as('fetch').callsFake(url => url === '/misure'
           ? new Promise(resolve => setTimeout(() => resolve(json(win, READINGS)), 300))

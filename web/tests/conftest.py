@@ -7,8 +7,9 @@ sys.path.insert(0, str(WEB_DIR))  # so that `app` and `mcp_server` can be import
 TOOL_CALL = {"id": "1", "type": "function", "function": {"name": "assess_climate", "arguments": "{}"}}
 
 
-class FakeTools:
-    """Stands in for the MCP client: one tool, records the calls."""
+class SpyTools:
+    """Spy (with a canned answer) for the MCP client: one tool that always returns the same JSON and records the calls in `calls`,
+    which the unit test asserts. In the integration test the recording is not used, it only answers like a stub."""
 
     def __init__(self):
         self.calls = []
@@ -22,7 +23,7 @@ class FakeTools:
 
 
 class StubClock:
-    """Stub for time.time: returns the time the test sets, so averages and timestamps are exact."""
+    """Stub for time.time: returns the time the test sets (canned answer, never asserted), so averages and timestamps are exact."""
 
     def __init__(self, t=1_000_000.0):
         self.t = t
@@ -31,8 +32,8 @@ class StubClock:
         return self.t
 
 
-def fake_llm(settings, messages, tools):
-    """No real LLM: asks for a tool first, answers once the tool result is back."""
+def stub_llm(settings, messages, tools):
+    """Stub for the LLM: canned replies (a tool call first, a fixed text once the tool result is back); the test never asserts on it."""
     if messages[-1]["role"] == "tool":
         return {"content": "Fake tip: all good."}
     return {"tool_calls": [TOOL_CALL]}

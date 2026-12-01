@@ -13,7 +13,7 @@ from .store import Store, run_aggregator, run_saver
 
 def create_app(store=None, settings=None, connect=True, recommender=None):
     """connect=False: no MQTT, no MCP server, no background threads, no state file (used by tests).
-    recommender: e.g. Recommender(settings, tools=fake_tools, ask=fake_llm) to test without MCP and LLM."""
+    recommender: e.g. Recommender(settings, tools=spy_tools, ask=stub_llm) to test without MCP and LLM."""
     settings = settings or load_settings()
     store = store or Store(settings.state_file if connect else None)
     recommender = recommender or Recommender(settings)

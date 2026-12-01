@@ -45,7 +45,7 @@ GitLab project: <https://gitlab.switch.ch/hslu/edu/bachelor-engineering-and-arch
 
 - Test documentation (purpose, type, test double and why, link to the test): [`web/web-tests.md`](web/web-tests.md)
 - Three frontend unit tests with Cypress and test doubles (stub, spy), the two required plus the error case (`GET /misure` fails): [`web/frontend-tests/cypress/e2e/dashboard_unit.cy.js`](web/frontend-tests/cypress/e2e/dashboard_unit.cy.js)
-- Integration test frontend ↔ backend in a browser (Playwright): [`web/tests/test_e2e_recommendation.py`](web/tests/test_e2e_recommendation.py)
+- Integration test frontend ↔ backend in a browser (Playwright): [`web/tests/test_integration_frontend_backend.py`](web/tests/test_integration_frontend_backend.py)
 - More unit and integration tests (pytest): [`web/tests/`](web/tests/)
 - Run on every commit: jobs `web-test` and `web-frontend-test` (no rules) in [`.gitlab-ci.yml`](.gitlab-ci.yml), JUnit reports in the pipeline
 

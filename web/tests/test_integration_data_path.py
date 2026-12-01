@@ -17,7 +17,7 @@ REFUSED = SimpleNamespace(is_failure=True)
 
 
 class SpyMqttClient:
-    """Spy for paho.mqtt.client.Client: never opens a connection, records what start_mqtt sets up; the test asserts on it."""
+    """Spy for paho.mqtt.client.Client: never opens a connection, records what start_mqtt sets up (credentials, address, subscriptions); the test asserts on it."""
 
     def __init__(self, *args, **kwargs):
         self.credentials = None
