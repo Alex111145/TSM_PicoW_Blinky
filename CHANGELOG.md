@@ -3,6 +3,19 @@
 All notable changes to this project are documented in this file.
 Versions before 0.2.1 were not tracked here.
 
+## [1.0.1] - 2026-12-01
+
+### Added
+- Negative on-target tests: `TestDnsResolver_EmptyNameFails` (DNS group, uses an FFF fake callback) and `TestMqtt_PayloadBufferTooSmall` (Mqtt group).
+- Design specification: sequence diagram of the CI test-selection agent (UC2, section 6.1).
+
+### Changed
+- CI: `deploy` (release) waits for `firmware-host-test` and, when the board runner is on, `test-on-target`; `web-image-publish` also waits for `compose-test`.
+- Web tests: the Playwright test is named as an integration test (`test_integration_frontend_backend.py`); the test doubles have one name each in code and docs (`stub_llm`, `SpyTools`, `DUMMY_CHART`).
+
+### Fixed
+- Stale documentation: on-target test groups (`Led`, `Sensor`, `DNS`, `Mqtt`, `Sht31`) in the design specification and in `cicd/README.md`, artifact lifetime (6 months), `tools/` row of the development view.
+
 ## [1.0.0] - 2026-12-01
 
 ### Added
