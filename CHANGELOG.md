@@ -3,7 +3,7 @@
 All notable changes to this project are documented in this file.
 Versions before 0.2.1 were not tracked here.
 
-## [1.0.0] - 2026-12-05
+## [1.0.0] - 2026-12-01
 
 ### Added
 - Web application (FastAPI) that receives the SHT3x readings over MQTT, keeps the last 100 values, shows them as a chart and gives a recommendation from the school LLM. The LLM reads the data through an MCP server (tool loop); without the LLM a rule-based recommendation is shown.
