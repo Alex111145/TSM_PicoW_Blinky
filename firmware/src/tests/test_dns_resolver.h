@@ -12,4 +12,7 @@
 /*! \brief Run DNS Resolver tests */
 void TestDnsResolver_Test(void);
 
+/*! \brief Negative test with FFF: empty host name returns an error, flags set, faked callback never called */
+void TestDnsResolver_EmptyNameFails(void);
+
 #endif /* _TEST_DNS_RESOLVER_H__ */

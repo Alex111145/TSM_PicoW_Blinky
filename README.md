@@ -210,7 +210,7 @@ A tag matching `vX.Y.Z` triggers the release jobs: the firmware UF2 is uploaded 
 | Person 3 | `poker_planning_retro.md` (#39) | 20 Nov |
 | Alessio | design corrections + request for feedback to the professor | 20 Nov |
 | Person 3 | Docker Compose (#40, with #15 and #31) | 30 Nov |
-| Person 2 | web tests in the CI pipeline, including the e2e test (#41, #19) | 30 Nov |
+| Person 2 | web tests in the CI pipeline, including the browser integration test (#41, #19) | 30 Nov |
 | Alessio | broker in Docker + test with the board (#40 tasks 3, 5); tests on the board (#17, #21, #23) | 30 Nov |
 | Person 2 | CI agent (#42, #32) and README (#22) | 2 Dec |
 | Alessio | final version of the design | 2 Dec |

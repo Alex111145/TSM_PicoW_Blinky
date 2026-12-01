@@ -112,7 +112,7 @@ def _firmware_test_commands() -> tuple[tuple[str, ...], ...]:
 SUITES: tuple[Suite, ...] = (
     Suite(
         name="web",
-        description="Web application unit, integration and Playwright end-to-end tests.",
+        description="Web application unit and integration tests (Playwright browser test included).",
         paths=("web/**",),
         cwd=".",
         commands=_web_test_commands(),

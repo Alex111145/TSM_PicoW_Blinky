@@ -21,5 +21,5 @@ if ($Internet) {
       if ($m) { $url = $m.Matches[0].Value }
     }
   }
-  if ($url) { Write-Host "Da internet:   $url" } else { Write-Host "Tunnel non avviato: vedi $log" }
+  if ($url) { Write-Host "From the internet:   $url" } else { Write-Host "Tunnel not started: see $log" }
 }

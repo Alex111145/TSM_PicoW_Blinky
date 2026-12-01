@@ -172,12 +172,14 @@ build:
     - docker build -f cicd/Dockerfile -t $IMAGE_NAME .
     - docker create --name $CONTAINER_NAME $IMAGE_NAME
     - docker cp $CONTAINER_NAME:/project/build/Release/${APP_NAME}.uf2 ./${APP_NAME}.uf2
+    - docker cp $CONTAINER_NAME:/project/build/Release/${APP_NAME}.elf ./${APP_NAME}.elf
     - mkdir -p doxygen-html
     - docker cp $CONTAINER_NAME:$DOXY_HTML_DIR/. ./doxygen-html
   artifacts:
     # saving the copied .uf2 and the documentation as artifacts
     paths:
       - ${APP_NAME}.uf2
+      - ${APP_NAME}.elf # with debug symbols, for J-Link / GDB
       - doxygen-html/
     expire_in: 6 months # kept for the grading of the project
 
@@ -448,6 +450,9 @@ web-image-publish:
       artifacts: false
     - job: web-frontend-test
       artifacts: false
+    # the whole stack (broker + web) must start and work before an image becomes latest or vX.Y.Z
+    - job: compose-test
+      artifacts: false
   rules:
     - !reference [.rules-release, rules]
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "web"'
@@ -483,6 +488,12 @@ deploy:
     # required the build job to have succeeded
     - job: build
       artifacts: true
+    # no release with red firmware tests: host tests always, on-target tests when the board runner is on
+    - job: firmware-host-test
+      artifacts: false
+    - job: test-on-target
+      artifacts: false
+      optional: true
   variables:
     # url where the release lives. This is needed as the artifacts expire after one week.
     PACKAGE_URL: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${APP_NAME}/${CI_COMMIT_TAG}"

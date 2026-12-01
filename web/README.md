@@ -35,7 +35,7 @@ Open http://localhost:8080 (API docs: http://localhost:8080/docs). A broker must
 
 | Service | Image | Published port | Data |
 |---|---|---|---|
-| `mosquitto` | `eclipse-mosquitto:2` | 1883 (for the Pico) | config and password file mounted from `broker/docker/` (see `broker/README.md`) |
+| `mosquitto` | `eclipse-mosquitto:2.0.20` | 1883 (for the Pico) | config and password file mounted from `broker/docker/` (see `broker/README.md`) |
 | `web` | built from `web/Dockerfile` (`python:3.12-slim`, runs as an unprivileged user) | 8080 (dashboard) | `history.json` in the volume `web-data` (`STATE_FILE=/data/history.json`) |
 
 `docker compose down` stops everything; the readings stay in the volume (`docker compose down -v` deletes them). No secret is in the image or in git: `.env` is read when the container starts.
@@ -120,8 +120,8 @@ All responses have `Cache-Control: no-store`. The paths and the JSON format must
 - **Start command in a container:** `uvicorn app.main:app --host 0.0.0.0 --port 8080` with working directory `web/` (or `python web/server.py`). Listen on `0.0.0.0`, not `localhost`, so the port can be published.
 - **Broker in docker-compose:** `MQTT_HOST=mosquitto` (service name), credentials as environment variables, never copied into the image.
 - **MCP server in Docker:** nothing extra. It runs inside the web container as a subprocess of the backend (stdio, no port), so no service, no port mapping and no shared volume are needed.
-- **LLM in docker-compose:** the school LLM is the default, only `LLM_API_KEY` must be passed as an environment variable (e.g. `env_file: .env`, never in the image). For offline use a service `ollama` (image `ollama/ollama`, port 11434, a volume for `/root/.ollama` so the model is downloaded only once) with `LLM_BASE_URL=http://ollama:11434/v1` in the web service. The model must be pulled once: `docker compose exec ollama ollama pull qwen3.5:9b`.
-- **No LLM and no MCP in CI:** tests pass fakes, e.g. `Recommender(settings, tools=fake_tools, ask=fake_llm)`, where `fake_tools` has `definitions()` and `async call(name, args)`, and `fake_llm(settings, messages, tools)` returns an assistant message (`{"tool_calls": [...]}` or `{"content": "..."}`). Without fakes, an unreachable LLM or MCP server falls back to the rules.
+- **LLM in docker-compose:** the school LLM is the default, only `LLM_API_KEY` must be passed as an environment variable (e.g. `env_file: .env`, never in the image). For offline use one could add a service `ollama` (not part of our `docker-compose.yml`) (image `ollama/ollama`, port 11434, a volume for `/root/.ollama` so the model is downloaded only once) with `LLM_BASE_URL=http://ollama:11434/v1` in the web service. The model must be pulled once: `docker compose exec ollama ollama pull qwen3.5:9b`.
+- **No LLM and no MCP in CI:** tests pass test doubles (see `web/web-tests.md`), e.g. `Recommender(settings, tools=spy_tools, ask=stub_llm)`, where `spy_tools` has `definitions()` and `async call(name, args)`, and `stub_llm(settings, messages, tools)` returns an assistant message (`{"tool_calls": [...]}` or `{"content": "..."}`). Without test doubles, an unreachable LLM or MCP server falls back to the rules.
 - **Tests without broker:** `create_app(connect=False)` from `app/main.py` gives an app without MQTT, MCP server, background threads or state file. Fill it through a `Store`:
 
   ```python

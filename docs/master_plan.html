@@ -289,7 +289,7 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
   broker/
     mosquitto.conf, firewall_hardening.ps1, mqtt_monitor.ps1
     broker_credentials.env.example    names only: MQTT_USER= / MQTT_PASS=
-  tools/                     picow_shell.ps1, flash_course_release.ps1, wifi_scan/, avvia_dashboard.ps1
+  tools/                     picow_shell.ps1, flash_course_release.ps1, wifi_scan/, start_dashboard.ps1
   docs/                      master plan, design v1 / C4 (Person 2)
   docker-compose.yml         web + Mosquitto (Person 3)
   .gitlab-ci.yml             jobs split with rules: changes: [firmware/**], [web/**]
@@ -297,7 +297,7 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
   .gitignore
   README.md</pre>
 
-<div class="box ok"><b>Status 2026-09-25:</b> skeleton of this layout created and <b>pushed on <code>main</code> of the course project group-3</b> (commit "Repository structure"): all folders with a README describing content and owner, root README, <code>.gitignore</code> (secrets, build, logs, binaries), <code>.env.example</code>, <code>broker/broker_credentials.env.example</code>. Second commit: README section <b>Live data</b> with the public dashboard link. Third commit on <code>main</code>: README section <b>Deadlines</b>.<br><b>Code pushed on <code>embedded-mvp</code></b> (commit "Add existing code"): course firmware with fixes → <code>firmware/</code>, own minimal firmware → <code>firmware-min/</code>, broker config → <code>broker/</code>, dashboard <code>server.py</code> + <code>index.html</code> → <code>web/</code>, scripts → <code>tools/</code>, master plan → <code>docs/</code>. Personal notes are never uploaded (removed again from <code>docs/</code> after the first push). Excluded: all backup folders, build output, password/credential files, logs, executables, zips, pico-sdk. Checked before the push: no personal data (the only IPs are the course's examples). In the repo copy, <code>server.py</code> reads the credentials from <code>broker/</code> of the same repo and <code>avvia_dashboard.ps1</code> sits in <code>tools/</code>. Next: open the MR <code>embedded-mvp</code> → <code>main</code>.</div>
+<div class="box ok"><b>Status 2026-09-25:</b> skeleton of this layout created and <b>pushed on <code>main</code> of the course project group-3</b> (commit "Repository structure"): all folders with a README describing content and owner, root README, <code>.gitignore</code> (secrets, build, logs, binaries), <code>.env.example</code>, <code>broker/broker_credentials.env.example</code>. Second commit: README section <b>Live data</b> with the public dashboard link. Third commit on <code>main</code>: README section <b>Deadlines</b>.<br><b>Code pushed on <code>embedded-mvp</code></b> (commit "Add existing code"): course firmware with fixes → <code>firmware/</code>, own minimal firmware → <code>firmware-min/</code>, broker config → <code>broker/</code>, dashboard <code>server.py</code> + <code>index.html</code> → <code>web/</code>, scripts → <code>tools/</code>, master plan → <code>docs/</code>. Personal notes are never uploaded (removed again from <code>docs/</code> after the first push). Excluded: all backup folders, build output, password/credential files, logs, executables, zips, pico-sdk. Checked before the push: no personal data (the only IPs are the course's examples). In the repo copy, <code>server.py</code> reads the credentials from <code>broker/</code> of the same repo and <code>start_dashboard.ps1</code> sits in <code>tools/</code>. Next: open the MR <code>embedded-mvp</code> → <code>main</code>.</div>
 <h3>Who works where</h3>
 <table>
 <tr><th style="width:44%">Folder</th><th style="width:12%">Person</th><th>Branch</th></tr>
@@ -492,7 +492,7 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 </ol>
 
 <h2 class="pb">Part 8 — How to use the mini frontend (ticket 6b)</h2>
-<p>Person 1 already built a small web server and a one-page dashboard, so the team can see real data from the Pico W today and has a base for Phase 7. Files: <code>web/server.py</code>, <code>web/index.html</code>, <code>avvia_dashboard.ps1</code>.</p>
+<p>Person 1 already built a small web server and a one-page dashboard, so the team can see real data from the Pico W today and has a base for Phase 7. Files: <code>web/server.py</code>, <code>web/index.html</code>, <code>start_dashboard.ps1</code>.</p>
 
 <h3>What it does</h3>
 <pre>Pico W --MQTT--> Mosquitto (port 1883, user+password) --> server.py (paho-mqtt, subscribes pico/sensor/#)
@@ -517,8 +517,8 @@ pico/sensor/enable      (turns publishing on/off)</pre></li>
 <li>Install Python 3 and the MQTT library: <code>pip install paho-mqtt</code>.</li>
 <li>Have a Mosquitto broker running on the same laptop (<code>broker/mosquitto.conf</code>, or later the docker-compose of ticket 12).</li>
 <li>Create <code>broker/broker_credentials.env</code> (never committed) with two lines: <code>MQTT_USER=…</code> and <code>MQTT_PASS=…</code> — the same user created in the broker's password file. The folders <code>PicoW_Monitor</code> and <code>TSM_PicoW</code> must be side by side, because the server finds the file relative to its own position.</li>
-<li>Start: <code>powershell -ExecutionPolicy Bypass -File avvia_dashboard.ps1</code> (starts the server and opens the browser) or simply <code>python web/server.py</code> and open <code>http://localhost:8080</code>.</li>
-<li>Optional public link: <code>avvia_dashboard.ps1 -Internet</code> (needs <code>cloudflared.exe</code> in <code>tools/</code>; the link is printed in the terminal).</li>
+<li>Start: <code>powershell -ExecutionPolicy Bypass -File start_dashboard.ps1</code> (starts the server and opens the browser) or simply <code>python web/server.py</code> and open <code>http://localhost:8080</code>.</li>
+<li>Optional public link: <code>start_dashboard.ps1 -Internet</code> (needs <code>cloudflared.exe</code> in <code>tools/</code>; the link is printed in the terminal).</li>
 <li>No Pico at hand? Publish fake readings yourself:<br><code>mosquitto_pub -h localhost -u USER -P PASS -t pico/sensor/temperature -m "{\"temperature\": 22.5}"</code> (same for humidity).</li>
 </ol>
 
