@@ -172,12 +172,14 @@ build:
     - docker build -f cicd/Dockerfile -t $IMAGE_NAME .
     - docker create --name $CONTAINER_NAME $IMAGE_NAME
     - docker cp $CONTAINER_NAME:/project/build/Release/${APP_NAME}.uf2 ./${APP_NAME}.uf2
+    - docker cp $CONTAINER_NAME:/project/build/Release/${APP_NAME}.elf ./${APP_NAME}.elf
     - mkdir -p doxygen-html
     - docker cp $CONTAINER_NAME:$DOXY_HTML_DIR/. ./doxygen-html
   artifacts:
     # saving the copied .uf2 and the documentation as artifacts
     paths:
       - ${APP_NAME}.uf2
+      - ${APP_NAME}.elf # with debug symbols, for J-Link / GDB
       - doxygen-html/
     expire_in: 6 months # kept for the grading of the project
 
