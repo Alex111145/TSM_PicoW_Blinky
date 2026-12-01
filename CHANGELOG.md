@@ -10,6 +10,10 @@ Versions before 0.2.1 were not tracked here.
 - Docker image for the web application and Docker Compose setup with two services (`mosquitto` broker with authentication and `web`), both with healthchecks.
 - Web tests: pytest unit tests with test doubles, Cypress unit tests of the dashboard page (stubs and spies), integration test frontend ↔ backend with Playwright; overview in `web/web-tests.md`.
 - On-target firmware tests (Unity, CTest, J-Link) on a self-hosted runner, enabled with the CI/CD variable `PICO_RUNNER`.
+- More on-target tests on the Pico W: stability of the readings, MQTT payload format and SHT31 CRC and conversions (groups `Led`, `Sensor`, `DNS`, `Mqtt`, `Sht31`).
+- On-target tests can also run locally in the devcontainer Docker image with a J-Link Remote Server on the host (`firmware/scripts/run-target-tests-docker.sh` / `.ps1`).
+- Output of successful test runs stored in `firmware/test-results/` (CI run on the board of 26 Nov, Docker run of 30 Nov), so it does not expire with the job artifacts.
+- `DELIVERABLES.md` in the repository root, with a link to every graded part of the project.
 - CI: web image built with Docker-in-Docker and pushed to the GitLab Container Registry (`web:latest` on `main`, `web:vX.Y.Z` on tags), tested as a GitLab service, `compose-test` of the whole system, commit-message check, job templates and `workflow` rules.
 - CI: smart test-selection agent (`smart-test-agent`) that chooses the test suites of a push through MCP tools and the school LLM, with path guardrails and a fallback.
 - CI: memory of past runs for the test-selection agent (professor's feedback): lessons per folder (suites that often fail, suites skipped before a failure on `main`, flaky suites) through the MCP tool `read_memory`; shared through the Package Registry, uploads serialized by the job `agent-memory-sync` (`resource_group`).
@@ -19,6 +23,9 @@ Versions before 0.2.1 were not tracked here.
 - Firmware publishes JSON on `pico/sensor/...`, reconnects WiFi and MQTT and has a hardware watchdog.
 - File-based CI jobs compare feature branches with `main` (`compare_to`), so a new branch does not start every job.
 - Merge requests use a merge commit with the MR title and the closed issues.
+- Build and test artifacts are kept for 6 months instead of 1 week.
+- Design specification: technology stack in the deployment view, rules of every CI job, test doubles named as stubs, spies and fakes, MVC named as a pattern.
+- README completed: configuration, testing guide, CI/CD releases and documentation links.
 
 ### Fixed
 - Broker configuration: deprecated options and password file permissions.
