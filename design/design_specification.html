@@ -43,7 +43,7 @@ MCP diagram of the lesson of 27 Oct (already sent to the professor): <a href="..
 <tr>
 <td><strong>Layered</strong> (code structuring)</td>
 <td>backend (<code>web/app/</code>): API layer (<code>main.py</code>) → application layer (<code>llm.py</code>, tool loop, <code>mcp_client.py</code>) → data access (<code>store.py</code>); firmware: application tasks → drivers (<code>sensor.c</code>, McuLib) → Pico SDK</td>
-<td>dependencies only go downwards (relaxed layering: a layer may use any lower layer), so lower layers can be tested alone (host tests, fakes). Exception: the MCP server is a separate process; it reuses the statistics functions of <code>llm.py</code> and reads <code>history.json</code> directly, not through <code>Store</code></td>
+<td>dependencies only go downwards (relaxed layering: a layer may use any lower layer), so lower layers can be tested alone (host tests, test doubles). Exception: the MCP server is a separate process; it reuses the statistics functions of <code>llm.py</code> and reads <code>history.json</code> directly, not through <code>Store</code></td>
 </tr>
 <tr>
 <td><strong>Publish-subscribe</strong> (messaging)</td>
@@ -93,14 +93,14 @@ MCP diagram of the lesson of 27 Oct (already sent to the professor): <a href="..
 <td>the LLM API and MCP use different formats; the orchestrator only sees one interface (<code>definitions()</code>, <code>call()</code>)</td>
 </tr>
 <tr>
-<td><strong>Strategy</strong> (passed in by dependency injection)</td>
+<td><strong>Strategy</strong> (the LLM call is an injected function)</td>
 <td><code>Recommender(settings, tools, ask)</code>: the LLM call (<code>ask</code>) and the tools are passed in</td>
-<td>the same orchestrator works with the school LLM, Ollama, or test doubles (stub LLM, fake tools) without changing the code</td>
+<td>the same orchestrator works with the school LLM, Ollama, or test doubles (stub LLM, spy tools) without changing the code</td>
 </tr>
 <tr>
 <td><strong>Factory</strong> (simple factory function, not the GoF Factory Method)</td>
 <td><code>create_app(store, settings, connect, recommender)</code></td>
-<td>builds the FastAPI app with real or fake parts (tests use <code>connect=False</code>, no broker, no MCP, no file)</td>
+<td>builds the FastAPI app with real or replaced parts (tests use <code>connect=False</code>, no broker, no MCP, no file)</td>
 </tr>
 </tbody>
 </table>
@@ -237,8 +237,8 @@ MCP diagram of the lesson of 27 Oct (already sent to the professor): <a href="..
 <tbody>
 <tr>
 <td>HTTP API</td>
-<td>routes, JSON responses, serves the page; built by the factory <code>create_app</code> with real or fake parts</td>
-<td>integration frontend ↔ backend, <code>test_e2e_recommendation.py</code> (Playwright, <code>connect=False</code>: no broker, no MCP, no file)</td>
+<td>routes, JSON responses, serves the page; built by the factory <code>create_app</code> with real or replaced parts</td>
+<td>integration frontend ↔ backend, <code>test_integration_frontend_backend.py</code> (Playwright, <code>connect=False</code>: no broker, no MCP, no file)</td>
 </tr>
 <tr>
 <td>MQTT subscriber</td>
@@ -253,7 +253,7 @@ MCP diagram of the lesson of 27 Oct (already sent to the professor): <a href="..
 <tr>
 <td>Recommender</td>
 <td>orchestrator: runs the tool loop (max 5 LLM calls), caches the answer, always returns a text (<code>llm</code>, <code>rules</code>, <code>none</code>)</td>
-<td>unit, <code>test_unit_tool_loop.py</code> (stub LLM, fake tools)</td>
+<td>unit, <code>test_unit_tool_loop.py</code> (stub LLM, spy tools)</td>
 </tr>
 <tr>
 <td>MCP client</td>
@@ -294,7 +294,7 @@ MCP diagram of the lesson of 27 Oct (already sent to the professor): <a href="..
     wifi --&gt; cfg
     dev -- &quot;commands&quot; --&gt; shell
 </pre>
-<p>On-target tests (CTest + JRun) cover the LED, Sensor and DNS (WiFi) components on the board.</p>
+<p>On-target tests (CTest + JRun) run on the board in the groups Led, Sensor, DNS (WiFi), Mqtt (payload) and Sht31 (conversion, CRC, status register).</p>
 <h3>5.3 Code level: only the recommendation</h3>
 <p>A code-level diagram is only useful where it says something about our own code. We keep one, for the recommendation, because there the patterns of section 2.3 (Adapter, Strategy with dependency injection, test doubles) are our design and not a library's. The data path of the backend is fully described by the Component diagram above.</p>
 <pre class="mermaid">classDiagram
@@ -328,15 +328,15 @@ MCP diagram of the lesson of 27 Oct (already sent to the professor): <a href="..
         +get_latest_readings(n) dict
         +assess_climate() dict
     }
-    class FakeTools {
-        &lt;&lt;test double&gt;&gt;
+    class SpyTools {
+        &lt;&lt;spy&gt;&gt;
     }
     Recommender --&gt; run_tool_loop : uses
     Recommender --&gt; rule_based : fallback
     run_tool_loop --&gt; McpTools : tools.call()
     run_tool_loop --&gt; ask_llm : ask()
     McpTools ..&gt; MCPServer : JSON-RPC over stdio
-    FakeTools ..|&gt; McpTools : same methods
+    SpyTools ..|&gt; McpTools : same methods
 </pre>
 <h2>6. Sequence diagram: «Get recommendation» (process view)</h2>
 <pre class="mermaid">sequenceDiagram
@@ -372,6 +372,34 @@ MCP diagram of the lesson of 27 Oct (already sent to the professor): <a href="..
 </pre>
 <p>The backend is the orchestrator: it runs the tool loop and is the only part that talks to the LLM and to the MCP server.</p>
 <p>Sensor path, for completeness: the firmware sensor task reads the SHT31 every 1 s; the MQTT task publishes the last values every 10 s to <code>pico/sensor/temperature</code> and <code>pico/sensor/humidity</code>; the broker forwards them to the backend, which pairs them and adds them to the store.</p>
+<h3>6.1 Sequence diagram: «CI test-selection agent» (UC2)</h3>
+<pre class="mermaid">sequenceDiagram
+    actor D as Developer
+    participant G as GitLab CI
+    participant A as smart-test-agent
+    participant T as Agent tools (MCP)
+    participant L as School LLM
+    participant M as agent-memory-sync
+
+    D-&gt;&gt;G: git push (branch)
+    G-&gt;&gt;A: start job smart-test-agent
+    A-&gt;&gt;T: read_memory
+    T--&gt;&gt;A: lessons of past runs
+    A-&gt;&gt;T: changed_files, list_suites
+    T--&gt;&gt;A: changed paths, suites + paths
+    A-&gt;&gt;L: prompt + tool definitions + lessons
+    L--&gt;&gt;A: tool_calls run_suite(...)
+    A-&gt;&gt;T: run_suite, read_result
+    T--&gt;&gt;A: status of each suite
+    A-&gt;&gt;L: tool results
+    L--&gt;&gt;A: final report text
+    Note over G,L: guardrail: the path map is the last word,&lt;br/&gt;missing suites are run, unknown paths and main run all
+    A-&gt;&gt;T: run_suite, read_result (missing suites)
+    A--&gt;&gt;G: report in the job log + memory record (artifact)
+    G-&gt;&gt;M: job agent-memory-sync
+    Note over A,L: LLM error, timeout or more than 12 tool calls:&lt;br/&gt;all suites are run directly
+</pre>
+<p>The agent job is the orchestrator, as the backend is in UC1: it talks to the LLM and to its own tool server. The LLM only proposes suites; the trusted path map of the guardrail decides which suites must run, so the LLM can add or explain but never skip a required suite. The job fails if a suite fails; <code>agent-memory-sync</code> then shares the run record for the next pushes.</p>
 <h2>7. Deployment and technology stack (physical view)</h2>
 <p><strong>Deployment</strong> with Docker Compose (#40, done; tested with the real Pico W on 16 Nov): <code>docker compose up --build</code> starts <code>mosquitto</code> and <code>web</code>; the only input is <code>.env</code>. <code>web</code> starts only when the broker is healthy (<code>depends_on: condition: service_healthy</code>). The MCP server stays a subprocess of <code>web</code> (stdio transport), so it needs no container and no port. A separate <code>mcp-server</code> container, as first planned in T24, would need the HTTP transport of MCP inside the Docker network. For development without Docker, Mosquitto can run as a service on the laptop and the backend with <code>python web/server.py</code> (see <code>broker/README.md</code>, <code>web/README.md</code>).</p>
 <pre class="mermaid">flowchart LR
@@ -492,7 +520,7 @@ MCP diagram of the lesson of 27 Oct (already sent to the professor): <a href="..
 </tr>
 <tr>
 <td>Firmware tests</td>
-<td>Unity + CTest; host tests of the helpers in <code>firmware-min</code> (conversion, CRC, payload); on-target tests of <code>firmware/</code> with JRun (Led, Sensor, DNS)</td>
+<td>Unity + CTest; host tests of the helpers in <code>firmware-min</code> (conversion, CRC, payload); on-target tests of <code>firmware/</code> with JRun (groups Led, Sensor, DNS, Mqtt, Sht31)</td>
 </tr>
 <tr>
 <td>Messaging</td>
@@ -512,7 +540,7 @@ MCP diagram of the lesson of 27 Oct (already sent to the professor): <a href="..
 </tr>
 <tr>
 <td>Web tests</td>
-<td>pytest, Playwright (headless Chromium), a stub for the LLM and fake MCP tools</td>
+<td>pytest, Playwright (headless Chromium), a stub for the LLM and spy MCP tools</td>
 </tr>
 <tr>
 <td>CI test selection</td>
@@ -542,7 +570,7 @@ MCP diagram of the lesson of 27 Oct (already sent to the professor): <a href="..
 <tr>
 <td>Process</td>
 <td>what happens at runtime</td>
-<td>sequence diagram «Get recommendation» + sensor path (section 6)</td>
+<td>sequence diagrams «Get recommendation» and «CI test-selection agent» + sensor path (section 6)</td>
 </tr>
 <tr>
 <td>Development</td>
@@ -613,7 +641,7 @@ MCP diagram of the lesson of 27 Oct (already sent to the professor): <a href="..
 </tr>
 <tr>
 <td><code>web/tests/</code></td>
-<td>unit and integration tests with test doubles (stubs, spies, fakes)</td>
+<td>unit and integration tests with test doubles (stubs, spies, a dummy)</td>
 <td>CI only</td>
 <td><code>web-test</code></td>
 </tr>
@@ -655,7 +683,7 @@ MCP diagram of the lesson of 27 Oct (already sent to the professor): <a href="..
 </tr>
 <tr>
 <td><code>tools/</code></td>
-<td>helper scripts (flash, shell, GitLab setup)</td>
+<td>helper scripts (flash, shell, GitLab setup) and the CI test-selection agent (<code>test_agent.py</code>, <code>agent_memory.py</code>, <code>agent_memory_sync.py</code>, UC2)</td>
 <td>developer laptop</td>
 <td>none</td>
 </tr>

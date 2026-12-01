@@ -18,7 +18,7 @@ Terminology as in the course slides: **styles** describe the overall organisatio
 |---|---|---|
 | **Client-server** (distributed systems) | browser ↔ backend (HTTP/JSON); backend ↔ school LLM (HTTPS, OpenAI-compatible API); MCP client ↔ MCP server (JSON-RPC 2.0 over stdio); Pico W and backend are both clients of the MQTT broker | every interaction is a request from a client to a service that owns the resource; the browser and the LLM never access the data directly |
 | **N-tier** (distributed systems) | presentation (browser), application logic (web backend + MCP server), data (readings file `history.json`; in a Docker volume in the target deployment, section 7) | separation of responsibilities: the page can change without touching the data, the data store can change without touching the page |
-| **Layered** (code structuring) | backend (`web/app/`): API layer (`main.py`) → application layer (`llm.py`, tool loop, `mcp_client.py`) → data access (`store.py`); firmware: application tasks → drivers (`sensor.c`, McuLib) → Pico SDK | dependencies only go downwards (relaxed layering: a layer may use any lower layer), so lower layers can be tested alone (host tests, fakes). Exception: the MCP server is a separate process; it reuses the statistics functions of `llm.py` and reads `history.json` directly, not through `Store` |
+| **Layered** (code structuring) | backend (`web/app/`): API layer (`main.py`) → application layer (`llm.py`, tool loop, `mcp_client.py`) → data access (`store.py`); firmware: application tasks → drivers (`sensor.c`, McuLib) → Pico SDK | dependencies only go downwards (relaxed layering: a layer may use any lower layer), so lower layers can be tested alone (host tests, test doubles). Exception: the MCP server is a separate process; it reuses the statistics functions of `llm.py` and reads `history.json` directly, not through `Store` |
 | **Publish-subscribe** (messaging) | Pico W publishes `pico/sensor/temperature` and `pico/sensor/humidity` (JSON, every 10 s); the backend subscribes to `pico/sensor/#` through the Mosquitto broker | decouples the sensor from the web app: the Pico does not know who reads the values; the web app does not depend on the firmware implementation, only on the topic names and the JSON payload |
 
 Note on publish-subscribe: we only use it on the path sensor → backend, not in the whole architecture. Following the course slides we classify it as an architecture style for messaging.
@@ -39,8 +39,8 @@ We do **not** use MVC: the page is a single HTML file that calls the JSON API; t
 |---|---|---|
 | **Observer** | backend MQTT client: `on_connect`, `on_message`, `on_disconnect` callbacks registered on the paho client (`mqtt_client.py`) | in-process notification when a message arrives. Not the same as publish-subscribe: subject and observer talk directly, there is no broker |
 | **Adapter** | `McpTools` (`mcp_client.py`): converts the MCP tool list (`inputSchema`) to the OpenAI `tools=[...]` format and MCP results to text | the LLM API and MCP use different formats; the orchestrator only sees one interface (`definitions()`, `call()`) |
-| **Strategy** (passed in by dependency injection) | `Recommender(settings, tools, ask)`: the LLM call (`ask`) and the tools are passed in | the same orchestrator works with the school LLM, Ollama, or test doubles (stub LLM, fake tools) without changing the code |
-| **Factory** (simple factory function, not the GoF Factory Method) | `create_app(store, settings, connect, recommender)` | builds the FastAPI app with real or fake parts (tests use `connect=False`, no broker, no MCP, no file) |
+| **Strategy** (the LLM call is an injected function) | `Recommender(settings, tools, ask)`: the LLM call (`ask`) and the tools are passed in | the same orchestrator works with the school LLM, Ollama, or test doubles (stub LLM, spy tools) without changing the code |
+| **Factory** (simple factory function, not the GoF Factory Method) | `create_app(store, settings, connect, recommender)` | builds the FastAPI app with real or replaced parts (tests use `connect=False`, no broker, no MCP, no file) |
 
 **Composition over inheritance.** No class inherits from another one of ours: `Recommender` *has* tools and an `ask` function, the app *has* a store and a recommender. Swapping a part means passing another object with the same methods (an interface by convention).
 
@@ -147,10 +147,10 @@ flowchart TB
 
 | Component | Responsibility | Tests today |
 |---|---|---|
-| HTTP API | routes, JSON responses, serves the page; built by the factory `create_app` with real or fake parts | integration frontend ↔ backend, `test_e2e_recommendation.py` (Playwright, `connect=False`: no broker, no MCP, no file) |
+| HTTP API | routes, JSON responses, serves the page; built by the factory `create_app` with real or replaced parts | integration frontend ↔ backend, `test_integration_frontend_backend.py` (Playwright, `connect=False`: no broker, no MCP, no file) |
 | MQTT subscriber | observer callbacks of paho, parses the payload, hands the values to the Store | unit, `test_unit_payload.py` (`parse_payload`); integration, `test_integration_data_path.py` (spy MQTT client → Store → HTTP API) |
 | Store | pairs temperature and humidity into one reading, bounded buffers (invariant: max 100 readings), aggregation every 10 min, persistence | unit, `test_unit_store.py` (pairing, max 100, aggregation); integration, `test_integration_data_path.py` (restart, 48 h limit, broken file) |
-| Recommender | orchestrator: runs the tool loop (max 5 LLM calls), caches the answer, always returns a text (`llm`, `rules`, `none`) | unit, `test_unit_tool_loop.py` (stub LLM, fake tools) |
+| Recommender | orchestrator: runs the tool loop (max 5 LLM calls), caches the answer, always returns a text (`llm`, `rules`, `none`) | unit, `test_unit_tool_loop.py` (stub LLM, spy tools) |
 | MCP client | starts the MCP server, converts schemas and results (Adapter) | integration, `test_integration_mcp.py` (real MCP server) |
 | Settings | reads the configuration once; no secret in the code or the image | unit, `test_unit_settings.py` (defaults, precedence of environment and files, types) |
 
@@ -184,7 +184,7 @@ flowchart TB
     dev -- "commands" --> shell
 ```
 
-On-target tests (CTest + JRun) cover the LED, Sensor and DNS (WiFi) components on the board.
+On-target tests (CTest + JRun) run on the board in the groups Led, Sensor, DNS (WiFi), Mqtt (payload) and Sht31 (conversion, CRC, status register).
 
 ### 5.3 Code level: only the recommendation
 
@@ -222,15 +222,15 @@ classDiagram
         +get_latest_readings(n) dict
         +assess_climate() dict
     }
-    class FakeTools {
-        <<test double>>
+    class SpyTools {
+        <<spy>>
     }
     Recommender --> run_tool_loop : uses
     Recommender --> rule_based : fallback
     run_tool_loop --> McpTools : tools.call()
     run_tool_loop --> ask_llm : ask()
     McpTools ..> MCPServer : JSON-RPC over stdio
-    FakeTools ..|> McpTools : same methods
+    SpyTools ..|> McpTools : same methods
 ```
 
 ## 6. Sequence diagram: «Get recommendation» (process view)
@@ -271,6 +271,38 @@ sequenceDiagram
 The backend is the orchestrator: it runs the tool loop and is the only part that talks to the LLM and to the MCP server.
 
 Sensor path, for completeness: the firmware sensor task reads the SHT31 every 1 s; the MQTT task publishes the last values every 10 s to `pico/sensor/temperature` and `pico/sensor/humidity`; the broker forwards them to the backend, which pairs them and adds them to the store.
+
+### 6.1 Sequence diagram: «CI test-selection agent» (UC2)
+
+```mermaid
+sequenceDiagram
+    actor D as Developer
+    participant G as GitLab CI
+    participant A as smart-test-agent
+    participant T as Agent tools (MCP)
+    participant L as School LLM
+    participant M as agent-memory-sync
+
+    D->>G: git push (branch)
+    G->>A: start job smart-test-agent
+    A->>T: read_memory
+    T-->>A: lessons of past runs
+    A->>T: changed_files, list_suites
+    T-->>A: changed paths, suites + paths
+    A->>L: prompt + tool definitions + lessons
+    L-->>A: tool_calls run_suite(...)
+    A->>T: run_suite, read_result
+    T-->>A: status of each suite
+    A->>L: tool results
+    L-->>A: final report text
+    Note over G,L: guardrail: the path map is the last word,<br/>missing suites are run, unknown paths and main run all
+    A->>T: run_suite, read_result (missing suites)
+    A-->>G: report in the job log + memory record (artifact)
+    G->>M: job agent-memory-sync
+    Note over A,L: LLM error, timeout or more than 12 tool calls:<br/>all suites are run directly
+```
+
+The agent job is the orchestrator, as the backend is in UC1: it talks to the LLM and to its own tool server. The LLM only proposes suites; the trusted path map of the guardrail decides which suites must run, so the LLM can add or explain but never skip a required suite. The job fails if a suite fails; `agent-memory-sync` then shares the run record for the next pushes.
 
 ## 7. Deployment and technology stack (physical view)
 
@@ -358,12 +390,12 @@ The web image is built once per commit, tested as a running service (`web-servic
 |---|---|
 | Hardware | Raspberry Pi Pico W (RP2040 + CYW43 WiFi), SHT31 on I²C0 (GP16/GP17), SEGGER J-Link EDU Mini |
 | Firmware | C, FreeRTOS, McuLib (SHT31, MQTT client on lwIP, shell, RTT), Pico SDK 2.1.1, CMake + Ninja |
-| Firmware tests | Unity + CTest; host tests of the helpers in `firmware-min` (conversion, CRC, payload); on-target tests of `firmware/` with JRun (Led, Sensor, DNS) |
+| Firmware tests | Unity + CTest; host tests of the helpers in `firmware-min` (conversion, CRC, payload); on-target tests of `firmware/` with JRun (groups Led, Sensor, DNS, Mqtt, Sht31) |
 | Messaging | MQTT 3.1.1, Eclipse Mosquitto 2, user + password |
 | Backend | Python 3, FastAPI, uvicorn, paho-mqtt 2, MCP Python SDK (FastMCP), JSON file store |
 | Frontend | HTML + JavaScript, Chart.js 4 |
 | LLM | school LiteLLM (`qwen3.8:27b`), OpenAI-compatible chat completions with tools; Ollama `qwen3.5:9b` offline |
-| Web tests | pytest, Playwright (headless Chromium), a stub for the LLM and fake MCP tools |
+| Web tests | pytest, Playwright (headless Chromium), a stub for the LLM and spy MCP tools |
 | CI test selection | Python MCP server/client, school LLM, fixed allowlisted suite runner, path-based guardrails and all-suite fallback; memory of past runs in the GitLab Package Registry, uploads serialized with a `resource_group` |
 | Containers / CI | Docker (firmware build image, web image), Docker Compose with two services `mosquitto` + `web` (#40), GitLab CI (Docker-in-Docker runner; self-hosted runner `pico-board` for the on-target tests), GitLab Container Registry (web image, MR !39), Package Registry (`.uf2`), GitLab Pages |
 
@@ -372,7 +404,7 @@ The web image is built once per commit, tested as a running service (`web-servic
 | View | Question | Covered by |
 |---|---|---|
 | Logical | which parts and classes, how they relate | C4 levels 2 and 3 (sections 4, 5), one code diagram (5.3), patterns (section 2), MCP roles diagram (`docs/mcp/`) |
-| Process | what happens at runtime | sequence diagram «Get recommendation» + sensor path (section 6) |
+| Process | what happens at runtime | sequence diagrams «Get recommendation» and «CI test-selection agent» + sensor path (section 6) |
 | Development | how the code is organised | covered by section 8.1: folder table + folder diagram below, and the layers of section 2.1 |
 | Physical | where things run, which ports, Docker or not | deployment diagram with the Docker services, CI/CD diagram and tech stack (section 7) |
 | Scenarios (+1) | what the users do | [LLM-use-cases.md](LLM-use-cases.md) (UC1, UC2) and the user stories on the GitLab board |
@@ -398,14 +430,14 @@ flowchart LR
 | `web/app/` | backend: `main.py` (API, factory), `mqtt_client.py`, `store.py`, `llm.py` (Recommender, tool loop), `mcp_client.py` (Adapter), `config.py` | service `web` | `web-test`, `web-service-test` |
 | `web/mcp_server/` | MCP server with the tools `get_latest_readings`, `assess_climate` | subprocess inside service `web` | `web-test` (integration) |
 | `web/index.html` | dashboard page | served by `web`, runs in the browser | `web-test` (Playwright), `web-frontend-test` (Cypress) |
-| `web/tests/` | unit and integration tests with test doubles (stubs, spies, fakes) | CI only | `web-test` |
+| `web/tests/` | unit and integration tests with test doubles (stubs, spies, a dummy) | CI only | `web-test` |
 | `web/frontend-tests/` | Cypress unit tests of the dashboard page (Sinon stubs and spies) | CI only | `web-frontend-test` |
 | `web/Dockerfile` | image of the service `web` | image in the Container Registry | `web-image`, `web-image-publish` |
 | `broker/docker/` | Mosquitto configuration for Compose | service `mosquitto` | `compose-test` |
 | `docker-compose.yml` | the two services, volume, healthchecks, start order | Compose project | `compose-test` |
 | `.gitlab-ci.yml`, `cicd/` | pipeline and build image of the firmware | GitLab runners | every pipeline |
 | `design/`, `docs/` | this document, use cases, MCP diagrams, plan | not deployed | none |
-| `tools/` | helper scripts (flash, shell, GitLab setup) | developer laptop | none |
+| `tools/` | helper scripts (flash, shell, GitLab setup) and the CI test-selection agent (`test_agent.py`, `agent_memory.py`, `agent_memory_sync.py`, UC2) | developer laptop | none |
 
 ## 9. Critical assessment: MCP and the agent are overkill here
 
