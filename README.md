@@ -216,7 +216,7 @@ A tag matching `vX.Y.Z` triggers the release jobs: the firmware UF2 is uploaded 
 | Alessio | final version of the design | 2 Dec |
 | Person 3 | web tests: test types and test doubles of the course (#18; the lesson of 8 Dec comes after our submission, use the slides) | 2 Dec |
 | Everyone | conventional commits with `Refs #NN`, board up to date (#36) | 5 Dec |
-| Alessio | final check and tag `v1.0.0` (3–4 Dec), email to the professors (5 Dec) | 3–5 Dec |
+| Alessio | final check and tag `v1.0.0` (1 Dec), email to the professors (by 5 Dec) | 1–5 Dec |
 
 ## Structure
 
