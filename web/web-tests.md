@@ -69,7 +69,7 @@ We use no mock objects with pre-programmed expectations: state verification (che
 
 ## System level
 
-The `compose-test` CI job (`.gitlab-ci.yml`) is the system-level check of the whole stack: it builds and starts `docker compose` (broker + web), waits until the services are up, checks that `/api/history` reports `"mqtt":true`, that a publish with credentials to the broker works and an anonymous one is refused. It runs only when `web/`, `broker/docker/` or `docker-compose.yml` change (or on a tag or a manual start) and uses no test double.
+The `compose-test` CI job (`.gitlab-ci.yml`) is the system-level check of the whole stack: it builds and starts `docker compose` (broker + web), waits until the services are up, checks that `/api/history` reports `"mqtt":true`, that a publish with credentials to the broker works and an anonymous one is refused. It runs only when `web/`, `broker/docker/`, `docker-compose.yml` or `.gitlab-ci.yml` change (or on a tag or a manual start) and uses no test double.
 
 ## Run locally
 

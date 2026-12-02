@@ -71,6 +71,7 @@ All differences were between neighbouring cards, so no task needed a discussion 
 - **Owners:** Person 3 #40 tasks 1, 2, 4, 6; Alessio #40 tasks 3 and 5; Person 2 all six tasks of #41. Task 2 of #41 moved from Person 3 to Person 2, because the e2e test already ran in his MR !21. Person 2 agreed with the split, since he needs the CI jobs of #41 for #42 anyway.
 - **Estimated after the work:** much of #41 was already in Person 2's open MR !21 when we voted (e.g. the e2e job of task 2). We estimated these tasks as if they were open.
 - **Base score vs. final:** only 1 of 12 tasks changed from the base score: #41 task 5 (2 → 3). The totals stayed the same for #40 (14) and went up by one for #41 (10 → 11).
+- **Job names changed later:** the `web-e2e` job of #41 task 2 was merged into `web-test`; the Playwright test now runs there as an integration test (`web/tests/test_integration_frontend_backend.py`).
 - **Risk, not size:** the 5s were all about risk (file permissions, hardware, browsers in CI) more than about the amount of work.
 
 ## Was the exercise useful?

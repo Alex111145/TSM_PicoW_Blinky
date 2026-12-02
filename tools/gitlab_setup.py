@@ -21,12 +21,17 @@ LABELS = {
     "severity::high": "#dd2b0e",
     "severity::medium": "#ed9121",
     "severity::low": "#e9be74",
-    "In Progress": "#428bca",
+    "Backlog": "#c1c1c1",
+    "Planned": "#6699cc",
+    "Doing": "#428bca",
+    "Done": "#8fbc8f",
+    "Verified": "#108548",
+    "In Progress": "#6699cc",
     "In Review": "#8fbc8f",
     "blocked": "#5843ad",
 }
 
-BOARD_LISTS = ["In Progress", "In Review"]
+BOARD_LISTS = ["Backlog", "Planned", "Doing", "Done", "Verified"]
 
 MILESTONES = {
     "v0.1-mvp": "Embedded MVP: SHT3x + WiFi + MQTT end-to-end, minimal data link (phases 2-5).",

@@ -3,6 +3,13 @@
 All notable changes to this project are documented in this file.
 Versions before 0.2.1 were not tracked here.
 
+## [1.0.2] - 2026-12-02
+
+### Fixed
+- `firmware/test-results/2026-12-01-ci-pico-board/`: the summary of the on-target run of 1 Dec (12 Unity tests with the negative tests, job 1063164) is now in the repository; `*.log` in `firmware/.gitignore` had kept it out, `test-results/**/*.log` is now allowed.
+- CI: the firmware jobs (`build`, `firmware-host-test`, `test-on-target`) also run when `firmware-min/` changes, because the host tests compile its sources.
+- Stale documentation: `needs` of `deploy` and `web-image-publish` in `cicd/README.md`, Doxygen path of the `build` artifacts, version in the design specification header, release example and plan in `README.md`, Mosquitto version and password file comment in `broker/`, `compose-test` triggers in `web/web-tests.md`, purpose of `firmware-min/`, board lists in `tools/gitlab_setup.py`, renamed CI job in `poker_planning_retro.md`.
+
 ## [1.0.1] - 2026-12-01
 
 ### Added
@@ -12,7 +19,6 @@ Versions before 0.2.1 were not tracked here.
 ### Changed
 - CI: `deploy` (release) waits for `firmware-host-test` and, when the board runner is on, `test-on-target`; `web-image-publish` also waits for `compose-test`.
 - Web tests: the Playwright test is named as an integration test (`test_integration_frontend_backend.py`); the test doubles have one name each in code and docs (`stub_llm`, `SpyTools`, `DUMMY_CHART`).
-
 - Web image: `HEALTHCHECK` in `web/Dockerfile` (same check as in `docker-compose.yml`); the CI `build` job also keeps the `.elf` (debug symbols) as artifact.
 - `tools/avvia_dashboard.ps1` renamed to `tools/start_dashboard.ps1`, messages in English.
 

@@ -25,7 +25,9 @@ How the `mosquitto` service works:
 - Healthcheck: `nc -z 127.0.0.1 1883` (not `localhost`, which resolves to IPv6 while the listener is IPv4 only). The web app has `depends_on: condition: service_healthy`, so it starts only when the broker accepts connections; the web app has its own healthcheck on `/api/history`.
 - After changing the password in `.env`: `docker compose up -d` (the container is recreated with the new values).
 
-Tested on 16 Nov 2026 with `eclipse-mosquitto:2` (2.1.2), `docker compose up --build` and the real Pico W: the broker starts, the web app connects (`"mqtt": true` in `/api/history`), readings arrive in `/misure`, anonymous clients get "not authorised", the readings survive a restart of `web`. Checked again on 17 Nov 2026 after the changes above: both containers `healthy`, no warnings in the broker log, `/mosquitto/data/passwd` is `-rwx------ mosquitto mosquitto`, right user and password connect, anonymous clients and a wrong password get "not authorised".
+Tested on 16 Nov 2026 with `eclipse-mosquitto:2` (then 2.1.2), `docker compose up --build` and the real Pico W: the broker starts, the web app connects (`"mqtt": true` in `/api/history`), readings arrive in `/misure`, anonymous clients get "not authorised", the readings survive a restart of `web`. Checked again on 17 Nov 2026 after the changes above: both containers `healthy`, no warnings in the broker log, `/mosquitto/data/passwd` is `-rwx------ mosquitto mosquitto`, right user and password connect, anonymous clients and a wrong password get "not authorised".
+
+The compose file now pins `eclipse-mosquitto:2.0.20`. Checked on 2 Dec 2026 with this image (`docker compose up --build --wait`): both containers `healthy`, `"mqtt": true` in `/api/history`, a publish with the credentials arrives in `/misure`, an anonymous publish gets "not authorised".
 
 Broker alone, without the web app: `docker compose up mosquitto`.
 

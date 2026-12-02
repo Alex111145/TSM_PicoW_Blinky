@@ -1,0 +1,63 @@
+# On-target tests (Led, Sensor, DNS, Mqtt, Sht31) on the Pico W: 12 Unity tests, 0 failures, no retries
+# GitLab job 1063164 (test-on-target), pipeline 304858, commit bafda3b7 of MR !56, 1 Dec 2026
+# runner: pico-board (Windows PC with the Pico W kit, J-Link + J-Run V9.80)
+# summary of the job log: ctest command, J-Run version, Unity results and CTest result of each group;
+# the J-Run connection steps and the build output are removed. J-Link serial number masked.
+# Full log and JUnit report: artifacts of job 1063164 (kept 6 months).
+
+$ ctest --test-dir build/Test --output-on-failure --verbose --output-junit junit-target.xml
+Test project F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/build/Test
+    Start 1: Led
+1: SEGGER J-Run V9.80 Command Line Version
+1: Connected to J-Link EDU Mini V1 compiled Sep 16 2026 13:52:30 (S/N <masked>).
+1: *ARGS*led
+1: F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/src/tests/tests.c:38:TestLeds_OnOff:PASS
+1: F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/src/tests/tests.c:39:TestLeds_Toggle:PASS
+1: 2 Tests 0 Failures 0 Ignored 
+1: OK
+1: Target RTT wildcard exit value 0.
+1/5 Test #1: Led ..............................   Passed    6.34 sec
+    Start 2: Sensor
+2: SEGGER J-Run V9.80 Command Line Version
+2: Connected to J-Link EDU Mini V1 compiled Sep 16 2026 13:52:30 (S/N <masked>).
+2: *ARGS*sensor
+2: F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/src/tests/tests.c:41:TestSensor_ReadTempHum:PASS
+2: F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/src/tests/tests.c:42:TestSensor_Stability:PASS
+2: 2 Tests 0 Failures 0 Ignored 
+2: OK
+2: Target RTT wildcard exit value 0.
+2/5 Test #2: Sensor ...........................   Passed    2.33 sec
+    Start 3: DNS
+3: SEGGER J-Run V9.80 Command Line Version
+3: Connected to J-Link EDU Mini V1 compiled Sep 16 2026 13:52:30 (S/N <masked>).
+3: *ARGS*dns
+3: F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/src/tests/tests.c:52:TestDnsResolver_Test:PASS
+3: F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/src/tests/tests.c:53:TestDnsResolver_EmptyNameFails:PASS
+3: 2 Tests 0 Failures 0 Ignored 
+3: OK
+3: Target RTT wildcard exit value 0.
+3/5 Test #3: DNS ..............................   Passed    2.56 sec
+    Start 4: Mqtt
+4: SEGGER J-Run V9.80 Command Line Version
+4: Connected to J-Link EDU Mini V1 compiled Sep 16 2026 13:52:30 (S/N <masked>).
+4: *ARGS*mqtt
+4: F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/src/tests/tests.c:44:TestMqtt_PayloadOnTarget:PASS
+4: F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/src/tests/tests.c:45:TestMqtt_PayloadBufferTooSmall:PASS
+4: F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/src/tests/tests.c:46:TestMqtt_PayloadFromSensor:PASS
+4: 3 Tests 0 Failures 0 Ignored 
+4: OK
+4: Target RTT wildcard exit value 0.
+4/5 Test #4: Mqtt .............................   Passed    1.94 sec
+    Start 5: Sht31
+5: SEGGER J-Run V9.80 Command Line Version
+5: Connected to J-Link EDU Mini V1 compiled Sep 16 2026 13:52:30 (S/N <masked>).
+5: *ARGS*sht31
+5: F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/src/tests/tests.c:48:TestSht31_ConversionOnTarget:PASS
+5: F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/src/tests/tests.c:49:TestSht31_CrcOnTarget:PASS
+5: F:/gr/b/mQ_K3UPi5/0/hslu/edu/bachelor-engineering-and-architecture/tsm_softweng/tsm_softweng_aut26/group-3/group-3/firmware/src/tests/tests.c:50:TestSht31_StatusRegister:PASS
+5: 3 Tests 0 Failures 0 Ignored 
+5: OK
+5: Target RTT wildcard exit value 0.
+5/5 Test #5: Sht31 ............................   Passed    1.88 sec
+100% tests passed out of 5
+Total Test time (real) =  15.12 sec

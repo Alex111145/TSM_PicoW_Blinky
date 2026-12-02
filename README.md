@@ -174,8 +174,8 @@ GitLab CI runs on branch pushes, tags, and manual pipeline starts. The `smart-te
 To publish a release, update `CHANGELOG.md`, merge the changes to `main`, then create and push a semantic version tag:
 
 ```sh
-git tag v1.0.0
-git push origin v1.0.0
+git tag vX.Y.Z
+git push origin vX.Y.Z
 ```
 
 A tag matching `vX.Y.Z` triggers the release jobs: the firmware UF2 is uploaded to the GitLab Package Registry and attached to a GitLab Release, the Doxygen documentation is published to GitLab Pages, and the tested web image is published with the matching version tag in the Container Registry.
@@ -191,16 +191,16 @@ A tag matching `vX.Y.Z` triggers the release jobs: the firmware UF2 is uploaded 
 - [Broker setup](broker/README.md)
 - [Web application setup](web/README.md)
 
-## Deadlines
+## Plan and deadlines (done)
 
-**Our final submission: 5 December 2026**, with an email to both professors. Everything is on `main` by **2 December 2026**; final check and tag on 3–4 December. (Official deadline, early option: 16 December 2026, 23:59; we hand in earlier.) Dates are also set on the GitLab milestones and issues.
+**Final submission (early option, official deadline 16 December 2026, 23:59): release `v1.0.2` on `main`**, with an email to both professors. Tags `v1.0.0` and `v1.0.1` (1 Dec) and `v1.0.2` (2 Dec) are the final check against the grading grid. The plan below is kept as it was used; the dates are also on the GitLab milestones and issues.
 
 | Milestone | Due | Content |
 |---|---|---|
 | `v0.1-mvp` | 2 Oct 2026 (done) | embedded MVP (sensor + WiFi + MQTT + minimal data link) |
 | `v0.2-web` | 6 Nov 2026 (done) | web app with chart + LLM recommendation over MCP on real data |
-| `v0.3-design` | **23 Nov 2026** | LLM use cases, design specification draft + feedback of the professor, poker planning |
-| `v1.0-submission` | **5 Dec 2026** | Docker Compose, web and embedded tests, CI/CD web and embedded, CI agent, final design, tag `v1.0.0` |
+| `v0.3-design` | 23 Nov 2026 (done) | LLM use cases, design specification draft + feedback of the professor, poker planning |
+| `v1.0-submission` | 5 Dec 2026 (done 2 Dec) | Docker Compose, web and embedded tests, CI/CD web and embedded, CI agent, final design, tags `v1.0.0`–`v1.0.2` |
 
 | Who | What | Due |
 |---|---|---|
@@ -216,7 +216,7 @@ A tag matching `vX.Y.Z` triggers the release jobs: the firmware UF2 is uploaded 
 | Alessio | final version of the design | 2 Dec |
 | Person 3 | web tests: test types and test doubles of the course (#18; the lesson of 8 Dec comes after our submission, use the slides) | 2 Dec |
 | Everyone | conventional commits with `Refs #NN`, board up to date (#36) | 5 Dec |
-| Alessio | final check and tag `v1.0.0` (1 Dec), email to the professors (by 5 Dec) | 1–5 Dec |
+| Alessio | final check and tags `v1.0.0`, `v1.0.1` (1 Dec) and `v1.0.2` (2 Dec), email to the professors | 1–5 Dec |
 
 ## Structure
 
@@ -224,7 +224,7 @@ A tag matching `vX.Y.Z` triggers the release jobs: the firmware UF2 is uploaded 
 |---|---|---|
 | `firmware/` | course project TSM_PicoW_Sensor with our fixes (runs on the board) | Alessio |
 | `firmware/src/tests/` | Unity/CTest tests, also run on the board | Person 2 |
-| `firmware-min/` | our minimal firmware (SHT3x, WiFi, MQTT) | Alessio |
+| `firmware-min/` | our first minimal firmware (SHT3x, WiFi, MQTT), not deployed; its conversion, CRC and payload code is what the host tests check | Alessio |
 | `web/` | backend, frontend, MCP server, LLM recommendation | Person 3 |
 | `web/tests/` | pytest (unit and integration, one test in headless Chromium with Playwright) | Person 3 |
 | `web/frontend-tests/` | Cypress unit tests of the dashboard page | Person 3 |

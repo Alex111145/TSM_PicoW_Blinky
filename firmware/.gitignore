@@ -2,3 +2,5 @@
 /Testing/
 /penv/
 *.log
+# logs of the test runs are part of the deliverables
+!test-results/**/*.log
