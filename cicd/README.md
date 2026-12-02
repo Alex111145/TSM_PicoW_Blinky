@@ -37,8 +37,8 @@ deploy   deploy   pages
 | `smart-test-agent` | test | none | every branch push |
 | `compose-test` | test | none | compose rules |
 | `agent-memory-sync` | publish | `smart-test-agent` (artifacts) | every branch push, also when the agent job failed; `resource_group: ci-agent-memory` |
-| `web-image-publish` | publish | `web-image`, `web-service-test`, `web-test`, `web-frontend-test` | tag `vX.Y.Z`, `main` (web rules) |
-| `deploy` | deploy | `build` | tag `vX.Y.Z` |
+| `web-image-publish` | publish | `web-image`, `web-service-test`, `web-test`, `web-frontend-test`, `compose-test` | tag `vX.Y.Z`, `main` (web rules) |
+| `deploy` | deploy | `build`, `firmware-host-test`, `test-on-target` (optional, only when the board runner is on) | tag `vX.Y.Z` |
 | `pages` | deploy | `build` | tag `vX.Y.Z` |
 
 Which pipelines exist (`workflow: rules`): pipelines of branches, of tags and of the *Run pipeline* button. There is no pipeline for merge requests: a push to a branch with an open merge request makes one pipeline, not two, and the merge request shows the pipeline of its source branch.
@@ -144,7 +144,7 @@ When the laptop or the kit is not available, set `PICO_RUNNER` to `0` (or stop t
 
 | Result | Location |
 |---|---|
-| `.uf2` and docs of any build | *Build → Pipelines* → job `build` → artifacts (unzip, open `docs/index.html`) |
+| `.uf2` and docs of any build | *Build → Pipelines* → job `build` → artifacts (`.uf2`, `.elf`; unzip and open `doxygen-html/index.html`) |
 | Web image (`<short SHA>`, `latest`, `vX.Y.Z`) | *Deploy → Container Registry* |
 | Released `.uf2` | *Deploy → Releases* or *Deploy → Package registry* |
 | Documentation of the latest release | *Deploy → Pages* |
