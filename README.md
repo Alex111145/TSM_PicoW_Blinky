@@ -1,5 +1,7 @@
 # TSM Pico W IoT
 
+> **Public mirror.** Copy of the Group 3 project of the TSM Software Engineering course (originally hosted on the school GitLab), with all branches and tags. The personal data of the other team members (names and e-mail addresses in files, PDFs and commit metadata) has been replaced in the whole history by their role in the team: Person 2, Person 3, Person 4.
+
 Raspberry Pi Pico W with an SHT3x sensor publishes temperature and humidity over MQTT; a web app shows the last readings with a chart and LLM-based recommendations.
 
 ```
